@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ChecklistTemplate,
   InspectionRecord,
@@ -32,21 +33,59 @@ import { usePermission, PERMISSIONS } from './hooks/usePermission';
 
 import { Navigation, ActiveTab } from './components/Navigation';
 import { Dashboard } from './components/Dashboard';
-import { ChecklistBuilder } from './components/ChecklistBuilder';
-import { TemplateLibrary } from './components/TemplateLibrary';
-import { InspectionExecution } from './components/InspectionExecution';
-import { InspectionList } from './components/InspectionList';
 import { InspectionReviewModal } from './components/InspectionReviewModal';
-import { CorrectiveActions } from './components/CorrectiveActions';
-import { ProjectsManager } from './components/ProjectsManager';
-import { TeamManagement } from './components/TeamManagement';
+
+const ChecklistBuilder = lazy(() =>
+  import('./components/ChecklistBuilder').then((m) => ({ default: m.ChecklistBuilder }))
+);
+const TemplateLibrary = lazy(() =>
+  import('./components/TemplateLibrary').then((m) => ({ default: m.TemplateLibrary }))
+);
+const InspectionExecution = lazy(() =>
+  import('./components/InspectionExecution').then((m) => ({ default: m.InspectionExecution }))
+);
+const InspectionList = lazy(() =>
+  import('./components/InspectionList').then((m) => ({ default: m.InspectionList }))
+);
+const CorrectiveActions = lazy(() =>
+  import('./components/CorrectiveActions').then((m) => ({ default: m.CorrectiveActions }))
+);
+const ProjectsManager = lazy(() =>
+  import('./components/ProjectsManager').then((m) => ({ default: m.ProjectsManager }))
+);
+const TeamManagement = lazy(() =>
+  import('./components/TeamManagement').then((m) => ({ default: m.TeamManagement }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const TenantComplianceView = lazy(() =>
+  import('./components/TenantComplianceView').then((m) => ({ default: m.TenantComplianceView }))
+);
+
+const TAB_TO_PATH: Record<ActiveTab, string> = {
+  dashboard: '/dashboard',
+  projects: '/projects',
+  inspections: '/inspections',
+  team: '/team',
+  settings: '/settings',
+  builder: '/builder',
+  templates: '/templates',
+  actions: '/actions',
+  compliance: '/compliance',
+  analytics: '/dashboard',
+};
+
+function resolveTabFromPath(pathname: string): ActiveTab {
+  const seg = pathname.replace(/^\/+|\/+$/g, '').split('/')[0]?.toLowerCase() || 'dashboard';
+  if (seg in TAB_TO_PATH) return seg as ActiveTab;
+  return 'dashboard';
+}
 import { AITemplateGeneratorModal } from './components/AITemplateGeneratorModal';
 import { OcrScannerModal } from './components/OcrScannerModal';
 import { AuthScreen } from './components/AuthScreen';
 import { DemoTourModal } from './components/DemoTourModal';
 import { SecuritySettingsModal } from './components/SecuritySettingsModal';
-import { SettingsView } from './components/SettingsView';
-import { TenantComplianceView } from './components/TenantComplianceView';
 import { GlobalSearch } from './components/GlobalSearch';
 import { AuthProvider } from './context/AuthContext';
 import {
@@ -79,7 +118,25 @@ import {
 function SiteLensWorkspace() {
   const { lang, t } = useLanguage();
   const { can, isLoading: isLoadingPerms } = usePermission();
-  const [currentTab, setCurrentTab] = useState<ActiveTab>('dashboard');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const currentTab: ActiveTab = resolveTabFromPath(location.pathname);
+  const setCurrentTab = useCallback(
+    (tab: ActiveTab) => {
+      const target = TAB_TO_PATH[tab] || '/dashboard';
+      if (location.pathname !== target) {
+        navigate(target);
+      }
+    },
+    [location.pathname, navigate]
+  );
+
+  useEffect(() => {
+    if (location.pathname === '/' || location.pathname === '') {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [location.pathname, navigate]);
+
   const [initialStudioSite, setInitialStudioSite] = useState<Project | null>(null);
 
   // Core Data States
@@ -614,7 +671,7 @@ function SiteLensWorkspace() {
 
           {/* Zone 3: 1 Primary Action */}
           <div className="flex items-center gap-3 shrink-0">
-            {executingTemplate ? (
+          {executingTemplate ? (
               <button
                 onClick={() => setExecutingTemplate(null)}
                 className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
@@ -690,6 +747,13 @@ function SiteLensWorkspace() {
                 </div>
               </div>
             )}
+          <Suspense
+            fallback={
+              <div className="p-6 text-xs text-slate-500">
+                {lang === 'id' ? 'Memuat halaman...' : 'Loading view...'}
+              </div>
+            }
+          >
           {executingTemplate ? (
             <InspectionExecution
               template={executingTemplate}
@@ -799,6 +863,7 @@ function SiteLensWorkspace() {
               projects={projects}
             />
           )}
+          </Suspense>
         </main>
       </div>
 
