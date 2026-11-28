@@ -78,20 +78,73 @@ export function parseTanggalansHtml(html: string, fallbackYear: number): ParsedH
   return results;
 }
 
+const FALLBACK_ID_HOLIDAYS: Record<number, ParsedHoliday[]> = {
+  2025: [
+    { holidayDate: '2025-01-01', name: 'Tahun Baru 2025 Masehi', year: 2025 },
+    { holidayDate: '2025-01-27', name: 'Isra Mikraj Nabi Muhammad SAW', year: 2025 },
+    { holidayDate: '2025-01-29', name: 'Tahun Baru Imlek 2576 Kongzili', year: 2025 },
+    { holidayDate: '2025-03-29', name: 'Hari Suci Nyepi (Tahun Baru Saka 1947)', year: 2025 },
+    { holidayDate: '2025-03-31', name: 'Hari Raya Idul Fitri 1446 H', year: 2025 },
+    { holidayDate: '2025-04-01', name: 'Hari Raya Idul Fitri 1446 H', year: 2025 },
+    { holidayDate: '2025-04-18', name: 'Wafat Yesus Kristus', year: 2025 },
+    { holidayDate: '2025-05-01', name: 'Hari Buruh Internasional', year: 2025 },
+    { holidayDate: '2025-05-12', name: 'Hari Raya Waisak 2569 BE', year: 2025 },
+    { holidayDate: '2025-05-29', name: 'Kenaikan Yesus Kristus', year: 2025 },
+    { holidayDate: '2025-06-01', name: 'Hari Lahir Pancasila', year: 2025 },
+    { holidayDate: '2025-06-06', name: 'Hari Raya Idul Adha 1446 H', year: 2025 },
+    { holidayDate: '2025-06-27', name: 'Tahun Baru Islam 1447 H', year: 2025 },
+    { holidayDate: '2025-08-17', name: 'Hari Kemerdekaan Republik Indonesia', year: 2025 },
+    { holidayDate: '2025-09-05', name: 'Maulid Nabi Muhammad SAW', year: 2025 },
+    { holidayDate: '2025-12-25', name: 'Hari Raya Natal', year: 2025 },
+  ],
+  2026: [
+    { holidayDate: '2026-01-01', name: 'Tahun Baru 2026 Masehi', year: 2026 },
+    { holidayDate: '2026-01-16', name: 'Isra Mikraj Nabi Muhammad SAW', year: 2026 },
+    { holidayDate: '2026-02-17', name: 'Tahun Baru Imlek 2577 Kongzili', year: 2026 },
+    { holidayDate: '2026-03-19', name: 'Hari Suci Nyepi (Tahun Baru Saka 1948)', year: 2026 },
+    { holidayDate: '2026-03-20', name: 'Hari Raya Idul Fitri 1447 H', year: 2026 },
+    { holidayDate: '2026-03-21', name: 'Hari Raya Idul Fitri 1447 H', year: 2026 },
+    { holidayDate: '2026-04-03', name: 'Wafat Yesus Kristus', year: 2026 },
+    { holidayDate: '2026-05-01', name: 'Hari Buruh Internasional', year: 2026 },
+    { holidayDate: '2026-05-14', name: 'Kenaikan Yesus Kristus', year: 2026 },
+    { holidayDate: '2026-05-27', name: 'Hari Raya Idul Adha 1447 H', year: 2026 },
+    { holidayDate: '2026-05-31', name: 'Hari Raya Waisak 2570 BE', year: 2026 },
+    { holidayDate: '2026-06-01', name: 'Hari Lahir Pancasila', year: 2026 },
+    { holidayDate: '2026-06-16', name: 'Tahun Baru Islam 1448 H', year: 2026 },
+    { holidayDate: '2026-08-17', name: 'Hari Kemerdekaan Republik Indonesia', year: 2026 },
+    { holidayDate: '2026-08-25', name: 'Maulid Nabi Muhammad SAW', year: 2026 },
+    { holidayDate: '2026-12-25', name: 'Hari Raya Natal', year: 2026 },
+  ],
+};
+
 /**
  * Fetches national holidays for a given year from tanggalans.com and caches them in PostgreSQL.
+ * Falls back to local Indonesian national holiday dataset if the upstream scraper is unavailable.
  */
 export async function syncNationalHolidaysFromTanggalans(year: number) {
   const db = getDb();
   if (!db) throw new Error('Database not configured.');
-  const res = await fetch(`https://tanggalans.com/kalender-${year}`, {
-    headers: { 'User-Agent': 'SiteLens/1.0' },
-  });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch tanggalans.com for ${year}: HTTP ${res.status}`);
+
+  let parsed: ParsedHoliday[] = [];
+  let source = 'tanggalans.com';
+
+  try {
+    const res = await fetch(`https://tanggalans.com/kalender-${year}`, {
+      headers: { 'User-Agent': 'SiteLens/1.0' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.ok) {
+      const html = await res.text();
+      parsed = parseTanggalansHtml(html, year);
+    }
+  } catch (err) {
+    console.warn(`[holidayService] Upstream scraper unavailable for ${year}, using local fallback:`, err);
   }
-  const html = await res.text();
-  const parsed = parseTanggalansHtml(html, year);
+
+  if (parsed.length === 0) {
+    parsed = FALLBACK_ID_HOLIDAYS[year] || [];
+    source = 'local-fallback';
+  }
 
   for (const item of parsed) {
     await db
@@ -101,11 +154,11 @@ export async function syncNationalHolidaysFromTanggalans(year: number) {
         name: item.name,
         year: item.year,
         isNational: true,
-        source: 'tanggalans.com',
+        source,
       })
       .onConflictDoUpdate({
         target: nationalHolidays.holidayDate,
-        set: { name: item.name, year: item.year, source: 'tanggalans.com' },
+        set: { name: item.name, year: item.year, source },
       });
   }
 

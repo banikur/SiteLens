@@ -211,6 +211,8 @@ test('Tahap 2a: RBAC Matrix, Route Registry Reflection & Isolation Verification'
       // so they are whitelisted here with explicit comment: auth-only, no additional permission needed.
       'POST /api/auth/webauthn/register-options',
       'POST /api/auth/webauthn/register-verify',
+      // Self-service UU PDP account erasure requires requireAuth + password confirmation.
+      'DELETE /api/auth/my-account',
       // POST /api/uploads now has requirePermission(EVIDENCE_UPLOAD) — removed from whitelist (Tahap 2a item 4)
     ]);
 
@@ -443,6 +445,9 @@ test('Tahap 2a: RBAC Matrix, Route Registry Reflection & Isolation Verification'
       'PUT /api/company-settings',
       // Project Desk Adaptations (Calendar, Baselines, Variation Orders)
       'POST /api/holidays/sync',
+      'POST /api/holidays',
+      'DELETE /api/holidays/:date',
+      'DELETE /api/auth/my-account',
       'PUT /api/projects/:projectId/calendar',
       'POST /api/projects/:projectId/baselines',
       'POST /api/projects/:projectId/variation-orders',

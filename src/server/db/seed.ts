@@ -28,6 +28,11 @@ function toUuid(id: string): string {
 }
 
 async function seed() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PRODUCTION_SEED !== 'true') {
+    console.error('Refusing to run demo seed in production without ALLOW_PRODUCTION_SEED=true.');
+    process.exit(1);
+  }
+
   const db = getDb();
   if (!db) {
     console.error('DATABASE_URL is not set. Cannot seed database.');
@@ -37,7 +42,11 @@ async function seed() {
   const [{ value: userCount }] = await db.select({ value: count() }).from(users);
   if (userCount === 0) {
     const adminUsername = process.env.ADMIN_USERNAME || 'admin';
-    const adminPassword = process.env.ADMIN_PASSWORD || 'SiteLens#Pilot2026';
+    const adminPassword = process.env.ADMIN_PASSWORD || (process.env.NODE_ENV === 'production' ? '' : 'SiteLens#Pilot2026');
+    if (!adminPassword) {
+      console.error('ADMIN_PASSWORD must be set when seeding in production.');
+      process.exit(1);
+    }
 
     const PILOTING_USERS = [
       {

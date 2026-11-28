@@ -1917,65 +1917,103 @@ router.post(
       return;
     }
 
-    // Update attempt
-    const [updatedAttempt] = await db
-      .update(inspectionAttempts)
-      .set({
-        status: decision,
-        approverId: req.authUser.id as any,
-        decidedAt: new Date(),
-        rejectionReason: decision === 'rejected' ? (body.notes || 'Ditolak dengan catatan perbaikan.') : null,
-      })
-      .where(eq(inspectionAttempts.id, latestAttempt.id))
-      .returning();
+    const decidedAt = new Date();
 
-    // Update stage status
-    const [updatedStage] = await db
-      .update(workStages)
-      .set({
-        status: decision,
-        actualCompletedAt: decision === 'approved' ? new Date() : null,
-      })
-      .where(eq(workStages.id, targetStage.id))
-      .returning();
+    // Atomic transaction prevents concurrent double-approval race conditions
+    const reviewOutcome = await db.transaction(async (tx) => {
+      const [updatedAttempt] = await tx
+        .update(inspectionAttempts)
+        .set({
+          status: decision,
+          approverId: req.authUser!.id as any,
+          decidedAt,
+          rejectionReason: decision === 'rejected' ? (body.notes || 'Ditolak dengan catatan perbaikan.') : null,
+        })
+        .where(
+          and(
+            eq(inspectionAttempts.id, latestAttempt.id),
+            eq(inspectionAttempts.status, latestAttempt.status)
+          )
+        )
+        .returning();
 
-    // If approved, update progress on the parent WBS node
-    if (decision === 'approved') {
-      const [wf] = await db
-        .select({ nodeId: workWorkflows.nodeId })
-        .from(workWorkflows)
-        .where(eq(workWorkflows.id, targetStage.workflowId))
-        .limit(1);
+      if (!updatedAttempt) {
+        return null;
+      }
 
-      if (wf && wf.nodeId) {
-        const [node] = await db.select().from(workNodes).where(eq(workNodes.id, wf.nodeId)).limit(1);
-        if (node) {
-          // Increment verified progress proportionally based on approved stages
-          const allStages = await db
-            .select()
-            .from(workStages)
-            .where(eq(workStages.workflowId, targetStage.workflowId));
-          const approvedCount = allStages.filter((s) => s.status === 'approved' || s.id === targetStage.id).length;
-          const newVerified = Math.round((approvedCount / allStages.length) * 100);
-          await db
-            .update(workNodes)
-            .set({
-              verifiedProgressPercent: newVerified,
-              claimedProgressPercent: Math.max(node.claimedProgressPercent, newVerified),
-              updatedAt: new Date(),
-            })
-            .where(eq(workNodes.id, node.id));
+      const [updatedStage] = await tx
+        .update(workStages)
+        .set({
+          status: decision,
+          actualCompletedAt: decision === 'approved' ? decidedAt : null,
+        })
+        .where(eq(workStages.id, targetStage.id))
+        .returning();
 
-          // Trigger server-side hierarchical roll-up to all ancestor parent nodes
-          await recalculateAndSaveNodeRollups(db, projectId);
+      if (decision === 'approved') {
+        const [wf] = await tx
+          .select({ nodeId: workWorkflows.nodeId })
+          .from(workWorkflows)
+          .where(eq(workWorkflows.id, targetStage.workflowId))
+          .limit(1);
+
+        if (wf && wf.nodeId) {
+          const [node] = await tx.select().from(workNodes).where(eq(workNodes.id, wf.nodeId)).limit(1);
+          if (node) {
+            const allStages = await tx
+              .select()
+              .from(workStages)
+              .where(eq(workStages.workflowId, targetStage.workflowId));
+            const approvedCount = allStages.filter((s) => s.status === 'approved' || s.id === targetStage.id).length;
+            const newVerified = Math.round((approvedCount / allStages.length) * 100);
+            await tx
+              .update(workNodes)
+              .set({
+                verifiedProgressPercent: newVerified,
+                claimedProgressPercent: Math.max(node.claimedProgressPercent, newVerified),
+                updatedAt: decidedAt,
+              })
+              .where(eq(workNodes.id, node.id));
+          }
         }
       }
+
+      return { updatedAttempt, updatedStage };
+    });
+
+    if (!reviewOutcome) {
+      res.status(409).json({
+        error: 'Tahapan ini sudah direview oleh verifikator lain secara bersamaan.',
+      });
+      return;
     }
 
+    const { updatedAttempt, updatedStage } = reviewOutcome;
+    if (decision === 'approved') {
+      await recalculateAndSaveNodeRollups(db, projectId);
+    }
+
+    const approvalSeal = crypto
+      .createHash('sha256')
+      .update(
+        JSON.stringify({
+          stageId: targetStage.id,
+          attemptId: updatedAttempt.id,
+          submitterId: updatedAttempt.submitterId,
+          approverId: req.authUser.id,
+          decision,
+          decidedAt: decidedAt.toISOString(),
+          answers: updatedAttempt.answers,
+        })
+      )
+      .digest('hex');
+
     await logAudit(req.authUser.id, req.authUser.name, 'REVIEW_STAGE_INSPECTION', 'work_stage', targetStage.id, {
-      attemptId: latestAttempt.id,
+      attemptId: updatedAttempt.id,
       decision,
       stageName: targetStage.name,
+      approvalSeal,
+      decidedAtServer: decidedAt.toISOString(),
     });
 
     res.json({
@@ -1985,6 +2023,107 @@ router.post(
     });
   }
 );
+
+// ---------------- WBS INSPECTION QUEUE (DERIVED FROM WORK STAGES) ----------------
+
+router.get('/wbs-inspections', requireAuth, async (req: Request, res: Response) => {
+  const db = getDb();
+  if (!db || !req.authUser) {
+    res.status(503).json({ error: 'Database not configured.' });
+    return;
+  }
+
+  const isGlobalAdmin = Boolean(req.authUser.hasOrgScope || req.authUser.hasBreakGlass);
+  const allowedProjectIds = req.authUser.assignedProjectIds || [];
+
+  const stageRows = await db
+    .select({
+      stageId: workStages.id,
+      stageName: workStages.name,
+      stageOrder: workStages.stageOrder,
+      stageType: workStages.stageType,
+      stageStatus: workStages.status,
+      assignedRole: workStages.assignedRole,
+      approvalRole: workStages.approvalRole,
+      requiresWetSignature: workStages.requiresWetSignature,
+      actualCompletedAt: workStages.actualCompletedAt,
+      workflowId: workWorkflows.id,
+      workflowTitle: workWorkflows.title,
+      workNodeId: workNodes.id,
+      wbsCode: workNodes.wbsCode,
+      workNodeName: workNodes.name,
+      requiresChecklist: workNodes.requiresChecklist,
+      claimedProgressPercent: workNodes.claimedProgressPercent,
+      verifiedProgressPercent: workNodes.verifiedProgressPercent,
+      projectId: projects.id,
+      projectName: projects.name,
+      projectCode: projects.code,
+    })
+    .from(workStages)
+    .innerJoin(workWorkflows, eq(workStages.workflowId, workWorkflows.id))
+    .innerJoin(workNodes, eq(workWorkflows.nodeId, workNodes.id))
+    .innerJoin(projects, eq(workNodes.projectId, projects.id));
+
+  const visibleStages = isGlobalAdmin
+    ? stageRows
+    : stageRows.filter((r) => allowedProjectIds.includes(r.projectId));
+
+  const stageIds = visibleStages.map((s) => s.stageId);
+  const attemptsMap = new Map<
+    string,
+    { count: number; lastStatus: string | null; lastSubmittedAt: string | null; lastRejectionReason: string | null }
+  >();
+
+  if (stageIds.length > 0) {
+    const attemptRows = await db
+      .select({
+        stageId: inspectionAttempts.stageId,
+        status: inspectionAttempts.status,
+        submittedAt: inspectionAttempts.submittedAt,
+        rejectionReason: inspectionAttempts.rejectionReason,
+        attemptNumber: inspectionAttempts.attemptNumber,
+      })
+      .from(inspectionAttempts)
+      .where(inArray(inspectionAttempts.stageId, stageIds))
+      .orderBy(desc(inspectionAttempts.attemptNumber), desc(inspectionAttempts.submittedAt));
+
+    for (const a of attemptRows) {
+      const existing = attemptsMap.get(a.stageId);
+      if (!existing) {
+        attemptsMap.set(a.stageId, {
+          count: 1,
+          lastStatus: a.status,
+          lastSubmittedAt: a.submittedAt ? a.submittedAt.toISOString() : null,
+          lastRejectionReason: a.rejectionReason ?? null,
+        });
+      } else {
+        existing.count += 1;
+      }
+    }
+  }
+
+  const items = visibleStages
+    .map((s) => {
+      const att = attemptsMap.get(s.stageId);
+      return {
+        ...s,
+        actualCompletedAt: s.actualCompletedAt ? s.actualCompletedAt.toISOString() : null,
+        attemptsCount: att?.count ?? 0,
+        lastAttemptStatus: att?.lastStatus ?? null,
+        lastSubmittedAt: att?.lastSubmittedAt ?? null,
+        lastRejectionReason: att?.lastRejectionReason ?? null,
+      };
+    })
+    .sort((a, b) => {
+      const projCmp = a.projectName.localeCompare(b.projectName);
+      if (projCmp !== 0) return projCmp;
+      const wbsCmp = a.wbsCode.localeCompare(b.wbsCode, undefined, { numeric: true });
+      if (wbsCmp !== 0) return wbsCmp;
+      return a.stageOrder - b.stageOrder;
+    });
+
+  res.json({ items });
+});
 
 // ---------------- S-CURVE, BOTTLENECK RADAR & WEATHER LOGS (FASE 4) ----------------
 

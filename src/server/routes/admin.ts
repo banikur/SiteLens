@@ -42,6 +42,14 @@ router.get('/users', async (_req: Request, res: Response) => {
   }
 
   const rows = await db.select().from(users);
+  const credRows = await db
+    .select({ userId: webauthnCredentials.userId })
+    .from(webauthnCredentials);
+  const passkeyCounts = new Map<string, number>();
+  for (const c of credRows) {
+    passkeyCounts.set(c.userId, (passkeyCounts.get(c.userId) ?? 0) + 1);
+  }
+
   res.json({
     users: rows.map((u) => ({
       id: u.id,
@@ -56,6 +64,8 @@ router.get('/users', async (_req: Request, res: Response) => {
       organizationName: u.organizationName,
       avatar: u.avatar,
       assignedProjects: u.assignedProjects,
+      hasPin: Boolean(u.pinHash),
+      passkeysCount: passkeyCounts.get(u.id) ?? 0,
       isActive: u.isActive,
     })),
   });

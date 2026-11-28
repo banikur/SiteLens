@@ -3,6 +3,9 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
+import { eq } from 'drizzle-orm';
+import { getDb } from '../db/index.ts';
+import { evidenceAttachments, inspectionAttempts, workStages, workWorkflows, workNodes } from '../db/schema.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { requirePermission, PERMISSIONS } from '../auth/rbac.ts';
 import {
@@ -135,6 +138,72 @@ function buildManifest(
   };
 }
 
+function stripJpegMetadata(buffer: Buffer): Buffer {
+  if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) {
+    return buffer;
+  }
+  const chunks: Buffer[] = [buffer.subarray(0, 2)];
+  let offset = 2;
+  while (offset + 4 <= buffer.length && buffer[offset] === 0xff) {
+    const marker = buffer[offset + 1];
+    // Start of Scan (0xDA) or End of Image (0xD9): copy remainder verbatim
+    if (marker === 0xda || marker === 0xd9) {
+      chunks.push(buffer.subarray(offset));
+      return Buffer.concat(chunks);
+    }
+    // Standalone markers (RST0..7, TEM)
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01 || marker === 0x00) {
+      chunks.push(buffer.subarray(offset, offset + 2));
+      offset += 2;
+      continue;
+    }
+    const segLen = buffer.readUInt16BE(offset + 2);
+    if (segLen < 2 || offset + 2 + segLen > buffer.length) {
+      return buffer;
+    }
+    // Strip APP1..APP15 (0xE1..0xEF, includes EXIF/XMP/IPTC) and COM (0xFE)
+    const isMetadataSegment = (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
+    if (!isMetadataSegment) {
+      chunks.push(buffer.subarray(offset, offset + 2 + segLen));
+    }
+    offset += 2 + segLen;
+  }
+  if (offset < buffer.length) {
+    chunks.push(buffer.subarray(offset));
+  }
+  return Buffer.concat(chunks);
+}
+
+async function assertEvidenceAccess(req: Request, filename: string, manifestUploadedById?: string): Promise<boolean> {
+  if (!req.authUser) return false;
+  if (req.authUser.hasOrgScope || req.authUser.hasBreakGlass) return true;
+
+  const db = getDb();
+  if (db) {
+    const [linked] = await db
+      .select({
+        projectId: workNodes.projectId,
+        uploaderId: evidenceAttachments.uploaderId,
+      })
+      .from(evidenceAttachments)
+      .leftJoin(inspectionAttempts, eq(evidenceAttachments.attemptId, inspectionAttempts.id))
+      .leftJoin(workStages, eq(inspectionAttempts.stageId, workStages.id))
+      .leftJoin(workWorkflows, eq(workStages.workflowId, workWorkflows.id))
+      .leftJoin(workNodes, eq(workWorkflows.nodeId, workNodes.id))
+      .where(eq(evidenceAttachments.fileUrl, `${EVIDENCE_URL_PREFIX}${filename}`))
+      .limit(1);
+
+    if (linked) {
+      if (linked.projectId) {
+        return (req.authUser.assignedProjectIds || []).includes(linked.projectId);
+      }
+      return linked.uploaderId === req.authUser.id;
+    }
+  }
+
+  return manifestUploadedById === req.authUser.id;
+}
+
 function handleUpload(req: Request, res: Response) {
   if (!req.file) {
     res.status(400).json({ error: 'No image file uploaded.' });
@@ -182,7 +251,12 @@ function handleUpload(req: Request, res: Response) {
     return;
   }
 
-  const fileBuffer = req.file.buffer;
+  // Strip EXIF/XMP metadata from stored JPEG after extracting server manifest
+  const fileBuffer = mimeType === 'image/jpeg' ? stripJpegMetadata(req.file.buffer) : req.file.buffer;
+  if (fileBuffer !== req.file.buffer) {
+    manifest.sha256 = sha256Buffer(fileBuffer);
+    manifest.size = fileBuffer.length;
+  }
 
   try {
     fs.writeFileSync(fullPath, fileBuffer, { mode: 0o600 });
@@ -243,7 +317,7 @@ uploadsRouter.post('/', requireAuth, requirePermission(PERMISSIONS.EVIDENCE_UPLO
 // Integrity report for a single stored evidence file. This is the endpoint an
 // auditor (or the inspection submitter) can call to prove the file on disk is
 // byte-for-byte the file that was uploaded.
-uploadsRouter.get('/:filename/integrity', requireAuth, (req: Request, res: Response) => {
+uploadsRouter.get('/:filename/integrity', requireAuth, async (req: Request, res: Response) => {
   const filename = req.params.filename;
   if (!isEvidenceFilename(filename)) {
     res.status(400).json({ error: 'Invalid evidence filename.' });
@@ -256,6 +330,12 @@ uploadsRouter.get('/:filename/integrity', requireAuth, (req: Request, res: Respo
     return;
   }
 
+  const allowed = await assertEvidenceAccess(req, filename, result.manifest?.uploadedById);
+  if (!allowed) {
+    res.status(403).json({ error: 'Forbidden: you do not have access to this project evidence.' });
+    return;
+  }
+
   res.status(result.ok ? 200 : 409).json({
     ok: result.ok,
     reason: result.reason,
@@ -265,7 +345,7 @@ uploadsRouter.get('/:filename/integrity', requireAuth, (req: Request, res: Respo
   });
 });
 
-uploadsRouter.get('/:filename', requireAuth, (req: Request, res: Response) => {
+uploadsRouter.get('/:filename', requireAuth, async (req: Request, res: Response) => {
   const filename = path.basename(req.params.filename);
   if (!isEvidenceFilename(filename)) {
     res.status(400).json({ error: 'Invalid evidence filename.' });
@@ -280,6 +360,11 @@ uploadsRouter.get('/:filename', requireAuth, (req: Request, res: Response) => {
   }
 
   const check = verifyStoredEvidence(uploadDir, filename);
+  const allowed = await assertEvidenceAccess(req, filename, check.manifest?.uploadedById);
+  if (!allowed) {
+    res.status(403).json({ error: 'Forbidden: you do not have access to this project evidence.' });
+    return;
+  }
 
   // A file whose hash no longer matches its manifest has been altered on disk.
   // Serving it would let forged evidence pass as the original, so refuse.

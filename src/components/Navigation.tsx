@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Layers,
   ClipboardList,
+  ClipboardCheck,
   CheckSquare,
   AlertTriangle,
   Building2,
@@ -97,7 +98,6 @@ export const Navigation: React.FC<NavigationProps> = ({
     'inspections',
     'actions',
     'compliance',
-    'analytics',
   ];
 
   React.useEffect(() => {
@@ -125,6 +125,11 @@ export const Navigation: React.FC<NavigationProps> = ({
       id: 'projects' as ActiveTab,
       label: lang === 'id' ? 'Master Project' : 'Master Projects',
       icon: Building2,
+    },
+    {
+      id: 'inspections' as ActiveTab,
+      label: lang === 'id' ? 'Inspeksi WBS' : 'WBS Inspections',
+      icon: ClipboardCheck,
     },
     {
       id: 'team' as ActiveTab,

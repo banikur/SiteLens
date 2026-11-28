@@ -28,6 +28,8 @@ export interface User {
   employeeCode?: string | null;
   phone?: string | null;
   organizationName?: string | null;
+  hasPin?: boolean;
+  passkeysCount?: number;
 }
 
 export type FieldType =

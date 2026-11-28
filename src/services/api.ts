@@ -1063,6 +1063,37 @@ export async function apiCreateVariationOrder(
   });
 }
 
+export interface WbsInspectionItem {
+  stageId: string;
+  stageName: string;
+  stageOrder: number;
+  stageType: 'work' | 'hold' | 'review';
+  stageStatus: 'pending' | 'requested' | 'in_progress' | 'submitted' | 'approved' | 'rejected';
+  assignedRole: string;
+  approvalRole: string | null;
+  requiresWetSignature: boolean;
+  actualCompletedAt: string | null;
+  workflowId: string;
+  workflowTitle: string;
+  workNodeId: string;
+  wbsCode: string;
+  workNodeName: string;
+  requiresChecklist: boolean;
+  claimedProgressPercent: number;
+  verifiedProgressPercent: number;
+  projectId: string;
+  projectName: string;
+  projectCode: string;
+  attemptsCount: number;
+  lastAttemptStatus: string | null;
+  lastSubmittedAt: string | null;
+  lastRejectionReason: string | null;
+}
+
+export async function apiGetWbsInspections(): Promise<{ items: WbsInspectionItem[] }> {
+  return apiJson<{ items: WbsInspectionItem[] }>('/api/wbs-inspections').catch(() => ({ items: [] }));
+}
+
 export async function apiDecideVariationOrder(
   projectId: string,
   voId: string,

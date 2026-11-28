@@ -39,7 +39,6 @@ import { InspectionList } from './components/InspectionList';
 import { InspectionReviewModal } from './components/InspectionReviewModal';
 import { CorrectiveActions } from './components/CorrectiveActions';
 import { ProjectsManager } from './components/ProjectsManager';
-import { AnalyticsReports } from './components/AnalyticsReports';
 import { TeamManagement } from './components/TeamManagement';
 import { AITemplateGeneratorModal } from './components/AITemplateGeneratorModal';
 import { OcrScannerModal } from './components/OcrScannerModal';
@@ -103,6 +102,13 @@ function SiteLensWorkspace() {
   const [authUser, setAuthUser] = useState<AuthenticatedUser | null>(null);
   const [tourModalOpen, setTourModalOpen] = useState(false);
   const [securityModalOpen, setSecurityModalOpen] = useState(false);
+  const [securityPromptDismissed, setSecurityPromptDismissed] = useState<boolean>(() => {
+    try {
+      return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('sitelens_security_prompt_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -643,6 +649,47 @@ function SiteLensWorkspace() {
 
         {/* Dynamic Main Body Content */}
         <main className="p-3 sm:p-3.5 flex-1 min-h-0 overflow-hidden flex flex-col">
+          {authEnabled &&
+            authUser &&
+            !authUser.hasPin &&
+            (authUser.passkeysCount ?? 0) === 0 &&
+            !securityPromptDismissed && (
+              <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-500/20 text-amber-700 font-bold shrink-0">
+                    !
+                  </span>
+                  <span className="font-medium">
+                    {lang === 'id'
+                      ? 'Aktifkan PIN Cepat (4-6 digit) atau Sidik Jari / Passkey agar login lapangan lebih praktis.'
+                      : 'Set up a Quick PIN (4-6 digits) or Fingerprint / Passkey for faster field sign-in.'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSecurityModalOpen(true)}
+                    className="px-3 py-1 rounded-lg bg-slate-900 text-[#d4f038] font-bold hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    {lang === 'id' ? 'Atur Sekarang' : 'Set Up Now'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSecurityPromptDismissed(true);
+                      try {
+                        sessionStorage.setItem('sitelens_security_prompt_dismissed', '1');
+                      } catch {
+                        // ignore storage error
+                      }
+                    }}
+                    className="px-2 py-1 rounded-lg text-amber-800 hover:bg-amber-100 font-medium cursor-pointer"
+                  >
+                    {lang === 'id' ? 'Nanti' : 'Later'}
+                  </button>
+                </div>
+              </div>
+            )}
           {executingTemplate ? (
             <InspectionExecution
               template={executingTemplate}
@@ -716,11 +763,11 @@ function SiteLensWorkspace() {
             />
           ) : currentTab === 'inspections' ? (
             <InspectionList
-              inspections={inspections}
               projects={projects}
-              onReviewInspection={(insp) => setSelectedInspectionForReview(insp)}
-              onDeleteInspection={handleDeleteInspection}
-              onLaunchInspection={() => setCurrentTab('templates')}
+              onOpenSiteWbs={(site) => {
+                setInitialStudioSite(site);
+                setCurrentTab('projects');
+              }}
             />
           ) : currentTab === 'actions' ? (
             <CorrectiveActions
@@ -738,12 +785,6 @@ function SiteLensWorkspace() {
               onUpdateProject={handleUpdateProject}
               initialStudioSite={initialStudioSite}
               onClearInitialStudioSite={() => setInitialStudioSite(null)}
-            />
-          ) : currentTab === 'analytics' ? (
-            <AnalyticsReports
-              inspections={inspections}
-              actions={actions}
-              projects={projects}
             />
           ) : currentTab === 'compliance' ? (
             <TenantComplianceView currentUserRole={currentUser.role} />

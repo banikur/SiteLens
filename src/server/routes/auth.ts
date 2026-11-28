@@ -584,3 +584,90 @@ authRouter.post('/webauthn/login-verify', async (req: Request, res: Response) =>
     res.status(400).json({ error: err?.message || 'Biometric login failed.' });
   }
 });
+
+// UU PDP Pasal 32: Right of Access / Personal Data Export
+authRouter.get('/my-data', requireAuth, async (req: Request, res: Response) => {
+  const db = getDb();
+  if (!db || !req.authUser) {
+    res.status(503).json({ error: 'Database is not configured.' });
+    return;
+  }
+
+  const [u] = await db.select().from(users).where(eq(users.id, req.authUser.id)).limit(1);
+  if (!u) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+
+  const creds = await db
+    .select({
+      id: webauthnCredentials.id,
+      deviceName: webauthnCredentials.deviceName,
+      createdAt: webauthnCredentials.createdAt,
+    })
+    .from(webauthnCredentials)
+    .where(eq(webauthnCredentials.userId, u.id));
+
+  res.setHeader('Content-Disposition', `attachment; filename="sitelens-personal-data-${u.username}.json"`);
+  res.json({
+    exportedAt: new Date().toISOString(),
+    lawReference: 'UU No. 27 Tahun 2022 (UU PDP) Pasal 32',
+    profile: {
+      id: u.id,
+      username: u.username,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      title: u.title,
+      userCategory: u.userCategory,
+      employeeCode: u.employeeCode,
+      phone: u.phone,
+      organizationName: u.organizationName,
+      assignedProjects: u.assignedProjects,
+      hasAvatar: Boolean(u.avatar),
+      hasPin: Boolean(u.pinHash),
+      isActive: u.isActive,
+      createdAt: u.createdAt,
+    },
+    registeredPasskeys: creds,
+  });
+});
+
+// UU PDP Pasal 43: Right to Erasure / Account Anonymization
+authRouter.delete('/my-account', requireAuth, async (req: Request, res: Response) => {
+  const db = getDb();
+  if (!db || !req.authUser) {
+    res.status(503).json({ error: 'Database is not configured.' });
+    return;
+  }
+
+  const { password } = req.body ?? {};
+  if (!(await confirmAccountPassword(req, res, password))) return;
+
+  if (req.authUser.hasOrgScope) {
+    res.status(409).json({
+      error: 'Tenant administrator accounts must transfer admin ownership before requesting erasure.',
+    });
+    return;
+  }
+
+  const anonSuffix = crypto.randomBytes(6).toString('hex');
+  await db
+    .update(users)
+    .set({
+      name: `Deleted User (${anonSuffix})`,
+      email: `deleted-${anonSuffix}@anonymized.local`,
+      avatar: '',
+      phone: null,
+      employeeCode: null,
+      organizationName: null,
+      pinHash: null,
+      isActive: false,
+    })
+    .where(eq(users.id, req.authUser.id));
+
+  await db.delete(webauthnCredentials).where(eq(webauthnCredentials.userId, req.authUser.id));
+  await db.delete(sessions).where(eq(sessions.userId, req.authUser.id));
+  res.clearCookie('sitelens_session', { path: '/' });
+  res.json({ success: true, anonymized: true });
+});

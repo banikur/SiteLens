@@ -49,6 +49,67 @@ projectControlRouter.get('/holidays', requireAuth, async (req: Request, res: Res
 });
 
 projectControlRouter.post(
+  '/holidays',
+  requireAuth,
+  requirePermission([PERMISSIONS.ADMIN_SETTINGS, PERMISSIONS.PROJECT_EDIT]),
+  async (req: Request, res: Response) => {
+    const db = getDb();
+    if (!db || !req.authUser) {
+      res.status(503).json({ error: 'Database not configured.' });
+      return;
+    }
+    const { holidayDate, name, isNational } = req.body ?? {};
+    if (typeof holidayDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(holidayDate)) {
+      res.status(400).json({ error: 'holidayDate must be YYYY-MM-DD.' });
+      return;
+    }
+    if (typeof name !== 'string' || !name.trim()) {
+      res.status(400).json({ error: 'Holiday name is required.' });
+      return;
+    }
+    const year = Number(holidayDate.slice(0, 4));
+    const [saved] = await db
+      .insert(nationalHolidays)
+      .values({
+        holidayDate,
+        name: name.trim().slice(0, 120),
+        year,
+        isNational: typeof isNational === 'boolean' ? isNational : true,
+        source: 'manual',
+      })
+      .onConflictDoUpdate({
+        target: nationalHolidays.holidayDate,
+        set: { name: name.trim().slice(0, 120), year, isNational: typeof isNational === 'boolean' ? isNational : true, source: 'manual' },
+      })
+      .returning();
+
+    await writeAuditLog(req.authUser.id, req.authUser.name, 'UPSERT_HOLIDAY', 'national_holiday', holidayDate, { name: saved.name });
+    res.status(201).json({ holiday: saved });
+  }
+);
+
+projectControlRouter.delete(
+  '/holidays/:date',
+  requireAuth,
+  requirePermission([PERMISSIONS.ADMIN_SETTINGS, PERMISSIONS.PROJECT_EDIT]),
+  async (req: Request, res: Response) => {
+    const db = getDb();
+    if (!db || !req.authUser) {
+      res.status(503).json({ error: 'Database not configured.' });
+      return;
+    }
+    const dateParam = req.params.date;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      res.status(400).json({ error: 'Invalid date format (YYYY-MM-DD).' });
+      return;
+    }
+    await db.delete(nationalHolidays).where(eq(nationalHolidays.holidayDate, dateParam));
+    await writeAuditLog(req.authUser.id, req.authUser.name, 'DELETE_HOLIDAY', 'national_holiday', dateParam);
+    res.json({ success: true });
+  }
+);
+
+projectControlRouter.post(
   '/holidays/sync',
   requireAuth,
   requirePermission([PERMISSIONS.ADMIN_SETTINGS, PERMISSIONS.PROJECT_EDIT]),

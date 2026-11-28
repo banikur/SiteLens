@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "skills": {
+    "owasp-audit": {
+      "source": "briiirussell/cybersecurity-skills",
+      "commit": "b19875422c1388db8c14d91ba7c1f8343e98c48b",
+      "sourceType": "github",
+      "skillPath": "skills/owasp-audit/SKILL.md",
+      "computedHash": "e41eca5cff6d5351f7ce43ee13810bdf01003387a4dc26de3634271c43bab3cf"
+    },
+    "personal-data-protection": {
+      "source": "AltByteSG/personal-data-protection-skill",
+      "commit": "3318dfada2b18975f013b14eab27699ac69da57a",
+      "sourceType": "github",
+      "skillPath": "skills/personal-data-protection/SKILL.md",
+      "computedHash": "39ce3acb783b1fe15ccb685ed902391e944d0ac6c7543472be27c6a71b1b91ff"
+    }
+  }
+}

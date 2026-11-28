@@ -12,6 +12,7 @@ import {
   Lock,
   Layers,
   AlertCircle,
+  BarChart3,
 } from 'lucide-react';
 import {
   InspectionRecord,
@@ -30,6 +31,7 @@ import {
   apiGetHolidays,
 } from '../services/api';
 import { ProjectMiniCalendar, type CalendarAgendaItem } from './ProjectMiniCalendar';
+import { AnalyticsReports } from './AnalyticsReports';
 import { buildWbsTree, calculateRollupProgress } from '../utils/wbs';
 import { usePermission, PERMISSIONS } from '../hooks/usePermission';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -113,13 +115,18 @@ function computeSiteProgress(nodes: WorkNode[]): {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
+  inspections = [],
+  actions = [],
+  projects = [],
   currentUser,
   onNavigateToProjects,
   onOpenSiteWbs,
 }) => {
-  const { translateRole } = useLanguage();
+  const { lang, translateRole } = useLanguage();
+  const isId = lang === 'id';
   const { can, isLoading: isLoadingPerms } = usePermission();
   const canManageMaster = !isLoadingPerms && can(PERMISSIONS.MASTERPROJECT_MANAGE);
+  const [activeDashboardTab, setActiveDashboardTab] = useState<'portfolio' | 'analytics'>('portfolio');
 
   const [snapshots, setSnapshots] = useState<MasterProgressSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -309,57 +316,86 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div className="h-full flex flex-col space-y-3 overflow-hidden">
-      {/* Top Executive Monitoring Header + Shortcuts */}
-      <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3 shrink-0">
+      {/* Top Executive Monitoring Header + Tab Switcher + Shortcuts */}
+      <div className="bg-[#0b0e14] text-white px-4 py-3.5 rounded-xl border border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 rounded-lg bg-slate-900 text-[#d4f038] flex items-center justify-center font-bold text-xs shrink-0">
-            <TrendingUp className="w-4 h-4" />
+          <div className="w-10 h-10 rounded-xl bg-[#d4f038] text-[#0b0e14] flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
+            <TrendingUp className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-sm font-bold text-slate-900 leading-tight">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-sm font-bold text-white leading-tight tracking-tight">
                 {canManageMaster
-                  ? 'Monitoring Portofolio Project (PMO)'
-                  : 'Monitoring Project & Progres Lapangan'}
+                  ? isId ? 'Executive Portfolio Control (PMO)' : 'Executive Portfolio Control (PMO)'
+                  : isId ? 'Monitoring Project & Progres Lapangan' : 'Project & Field Progress'}
               </h1>
-              <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 font-semibold text-slate-700 border border-slate-200">
-                {currentUser.name} ({translateRole(currentUser.role)})
+              <span className="text-[10px] px-2 py-0.5 rounded-md bg-white/10 font-semibold text-[#d4f038] border border-white/10">
+                {currentUser.name} · {translateRole(currentUser.role)}
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Pantau persentase progres klaim vs terverifikasi lintas Project &amp; Site secara real-time
-              {lastUpdated ? ` • Diperbarui pukul ${lastUpdated}` : ''}
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {isId
+                ? 'Pantau progres klaim vs terverifikasi, performa kepatuhan, dan kesiapan laporan lintas Project & Site'
+                : 'Monitor claimed vs verified progress, compliance performance, and report readiness across Projects & Sites'}
+              {lastUpdated ? ` • ${isId ? 'Diperbarui' : 'Updated'} ${lastUpdated}` : ''}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center bg-white/10 p-0.5 rounded-lg border border-white/10 text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveDashboardTab('portfolio')}
+              className={`px-3 py-1.5 rounded-md font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                activeDashboardTab === 'portfolio'
+                  ? 'bg-[#d4f038] text-[#0b0e14]'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>{isId ? 'Portofolio & Progres' : 'Portfolio & Progress'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveDashboardTab('analytics')}
+              className={`px-3 py-1.5 rounded-md font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                activeDashboardTab === 'analytics'
+                  ? 'bg-[#d4f038] text-[#0b0e14]'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>{isId ? 'Analytics & Reports' : 'Analytics & Reports'}</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => void loadPortfolioProgress()}
             disabled={loading}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
-            title="Muat ulang data progres"
+            className="px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
+            title={isId ? 'Muat ulang data progres' : 'Refresh progress data'}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Segarkan</span>
+            <span className="hidden sm:inline">{isId ? 'Segarkan' : 'Refresh'}</span>
           </button>
 
           {onNavigateToProjects && (
             <button
               type="button"
               onClick={onNavigateToProjects}
-              className="px-3 py-1.5 rounded-lg bg-[#d4f038] hover:bg-[#c4e820] text-[#0b0e14] text-xs font-bold flex items-center space-x-1.5 shadow-xs transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-white text-slate-950 hover:bg-slate-100 text-xs font-bold flex items-center space-x-1.5 shadow-xs transition-colors cursor-pointer"
             >
               {canManageMaster ? (
                 <>
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Kelola Master Project</span>
+                  <span>{isId ? 'Master Project' : 'Master Projects'}</span>
                 </>
               ) : (
                 <>
                   <Building2 className="w-3.5 h-3.5" />
-                  <span>Buka Master Project</span>
+                  <span>{isId ? 'Buka Master Project' : 'Open Projects'}</span>
                 </>
               )}
               <ArrowRight className="w-3.5 h-3.5" />
@@ -368,9 +404,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
+      {activeDashboardTab === 'analytics' ? (
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+          <AnalyticsReports
+            inspections={inspections}
+            actions={actions}
+            projects={projects}
+          />
+        </div>
+      ) : (
+        <>
       {/* Headline KPI Row (4 Metrics) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0">
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 border-l-4 border-l-slate-900 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-semibold text-slate-500 block">
               Project Aktif (Kontrak)
@@ -387,7 +433,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
 
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 border-l-4 border-l-blue-600 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-semibold text-slate-500 block">
               Total Site Lapangan
@@ -404,24 +450,31 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
 
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-semibold text-slate-500 block">
-              Progres Fisik Terverifikasi
-            </span>
-            <span className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-0.5 block">
-              {avgPortfolioVerified}%
-            </span>
-            <span className="text-[10px] text-emerald-600 font-medium">
-              Target 100% (Lolos QA/QC)
-            </span>
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 border-l-4 border-l-emerald-600 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <div>
+              <span className="text-[11px] font-semibold text-slate-500 block">
+                Progres Fisik Terverifikasi
+              </span>
+              <span className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-0.5 block">
+                {avgPortfolioVerified}%
+              </span>
+            </div>
+            <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
           </div>
-          <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-4 h-4" />
+          <div className="mt-2">
+            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-emerald-600 rounded-full transition-all"
+                style={{ width: `${Math.min(100, Math.max(0, avgPortfolioVerified))}%` }}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 border-l-4 border-l-amber-500 shadow-xs flex items-center justify-between">
           <div>
             <span className="text-[11px] font-semibold text-slate-500 block">
               Klaim Progres Lapangan
@@ -561,16 +614,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         <span className="text-blue-600">{avgClaimedPercent}% Klaim</span>
                       </div>
                     </div>
-
-                    {onNavigateToProjects && (
-                      <button
-                        type="button"
-                        onClick={onNavigateToProjects}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-[11px] font-semibold transition-colors cursor-pointer"
-                      >
-                        Kelola Project
-                      </button>
-                    )}
                   </div>
                 </div>
 
@@ -681,6 +724,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
           />
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

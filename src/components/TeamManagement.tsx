@@ -65,6 +65,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
   const [rolesList, setRolesList] = useState<RoleWithPermissions[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [organizationFilter, setOrganizationFilter] = useState<string>('');
   const [groupByRole, setGroupByRole] = useState(true);
   const [collapsedRoles, setCollapsedRoles] = useState<Set<string>>(new Set());
   const [previewUser, setPreviewUser] = useState<User | null>(null);
@@ -81,6 +82,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     employeeCode: '',
     phone: '',
     organizationName: '',
+    assignedProjects: [] as string[],
   });
 
   const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,40}$/;
@@ -135,8 +137,17 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     });
   };
 
+  const availableOrganizations = Array.from(
+    new Set(
+      users
+        .filter((u) => getEffectiveCategory(u) === activeCategoryTab && u.organizationName?.trim())
+        .map((u) => u.organizationName!.trim())
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
   const filteredUsers = users.filter((u) => {
     if (getEffectiveCategory(u) !== activeCategoryTab) return false;
+    if (organizationFilter && (u.organizationName || '').trim() !== organizationFilter) return false;
     const matchesStatus =
       statusFilter === 'all' ||
       (statusFilter === 'active' ? u.isActive !== false : u.isActive === false);
@@ -188,6 +199,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
       employeeCode: u.employeeCode || '',
       phone: u.phone || '',
       organizationName: u.organizationName || '',
+      assignedProjects: u.assignedProjects || [],
     });
   };
 
@@ -231,6 +243,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
           employeeCode: trimmedCode,
           phone: trimmedPhone,
           organizationName: editForm.organizationName,
+          assignedProjects: editForm.assignedProjects,
         }),
       });
       const data = await res.json();
@@ -339,6 +352,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     employeeCode: '',
     phone: '',
     organizationName: '',
+    assignedProjects: [] as string[],
   });
 
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -414,6 +428,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
         employeeCode: '',
         phone: '',
         organizationName: '',
+        assignedProjects: [],
       });
       onRefreshData?.();
     } catch (err: any) {
@@ -568,7 +583,10 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
       <div className="flex items-center space-x-2 border-b border-slate-200 pb-2 text-xs">
         <button
           type="button"
-          onClick={() => setActiveCategoryTab('internal')}
+          onClick={() => {
+            setActiveCategoryTab('internal');
+            setOrganizationFilter('');
+          }}
           className={`px-3.5 py-2 rounded-lg font-semibold transition-colors flex items-center space-x-2 ${activeCategoryTab === 'internal'
             ? 'bg-slate-900 text-[#d4f038]'
             : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900'
@@ -579,7 +597,10 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setActiveCategoryTab('external')}
+          onClick={() => {
+            setActiveCategoryTab('external');
+            setOrganizationFilter('');
+          }}
           className={`px-3.5 py-2 rounded-lg font-semibold transition-colors flex items-center space-x-2 ${activeCategoryTab === 'external'
             ? 'bg-slate-900 text-[#d4f038]'
             : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900'
@@ -628,6 +649,30 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} ({p.code})
+                </option>
+              ))}
+            </select>
+          )}
+
+          {availableOrganizations.length > 0 && (
+            <select
+              value={organizationFilter}
+              onChange={(e) => setOrganizationFilter(e.target.value)}
+              aria-label={
+                activeCategoryTab === 'external'
+                  ? isId ? 'Filter Perusahaan / Vendor' : 'Organization Filter'
+                  : isId ? 'Filter Divisi' : 'Department Filter'
+              }
+              className="px-2.5 py-2 border border-slate-300 rounded-lg bg-white font-medium text-slate-800 max-w-[200px]"
+            >
+              <option value="">
+                {activeCategoryTab === 'external'
+                  ? isId ? 'Semua Perusahaan / Vendor' : 'All Companies'
+                  : isId ? 'Semua Divisi' : 'All Departments'}
+              </option>
+              {availableOrganizations.map((org) => (
+                <option key={org} value={org}>
+                  {org}
                 </option>
               ))}
             </select>
@@ -819,6 +864,23 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                             <span className={`w-1.5 h-1.5 rounded-full ${user.isActive === false ? 'bg-rose-500' : 'bg-emerald-500'}`} />
                             <span>{user.isActive === false ? (isId ? 'Nonaktif' : 'Inactive') : (isId ? 'Aktif' : 'Active')}</span>
                           </span>
+                          {user.hasPin && (
+                            <span
+                              title={isId ? 'PIN login aktif' : 'Login PIN active'}
+                              className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 font-mono text-[10px] font-semibold"
+                            >
+                              PIN
+                            </span>
+                          )}
+                          {(user.passkeysCount ?? 0) > 0 && (
+                            <span
+                              title={isId ? `${user.passkeysCount} sidik jari / passkey terdaftar` : `${user.passkeysCount} passkey(s) registered`}
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-semibold"
+                            >
+                              <Fingerprint className="w-2.5 h-2.5" />
+                              <span>{user.passkeysCount}</span>
+                            </span>
+                          )}
                           {isTenantAdmin && (
                             <button
                               type="button"
@@ -1144,6 +1206,37 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500 text-xs"
                   />
                 </div>
+
+                {projects && projects.length > 0 && (
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      {isId ? 'Penugasan Proyek (Opsional)' : 'Assigned Projects (Optional)'}
+                    </label>
+                    <div className="max-h-28 overflow-y-auto border border-slate-200 rounded-lg p-2.5 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {projects.map((p) => {
+                        const checked = newUser.assignedProjects.includes(p.id);
+                        return (
+                          <label key={p.id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer hover:text-slate-950">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setNewUser((prev) => ({
+                                  ...prev,
+                                  assignedProjects: checked
+                                    ? prev.assignedProjects.filter((id) => id !== p.id)
+                                    : [...prev.assignedProjects, p.id],
+                                }))
+                              }
+                              className="rounded border-slate-300 text-amber-500 focus:ring-amber-500"
+                            />
+                            <span className="truncate">{p.name} ({p.code})</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="pt-2 flex justify-end gap-2 border-t border-slate-100">
@@ -1514,9 +1607,35 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                     </span>
                     <span className="font-semibold text-slate-800">{previewUser.organizationName || '-'}</span>
                   </div>
-                  <div className="col-span-2">
+                  <div>
                     <span className="text-slate-400 block text-[11px]">No. HP / WhatsApp</span>
                     <span className="font-mono font-semibold text-slate-800">{previewUser.phone || '-'}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[11px]">{isId ? 'Keamanan Login' : 'Login Security'}</span>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                          previewUser.hasPin
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                        }`}
+                      >
+                        PIN: {previewUser.hasPin ? (isId ? 'Aktif' : 'Set') : (isId ? 'Belum' : 'Not Set')}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                          (previewUser.passkeysCount ?? 0) > 0
+                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                        }`}
+                      >
+                        <Fingerprint className="w-2.5 h-2.5" />
+                        {(previewUser.passkeysCount ?? 0) > 0
+                          ? `${previewUser.passkeysCount} ${isId ? 'perangkat' : 'device(s)'}`
+                          : (isId ? 'Belum' : 'None')}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -1700,6 +1819,36 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
                 </div>
+                {projects && projects.length > 0 && (
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold text-slate-700 mb-1.5">
+                      {isId ? 'Penugasan Proyek' : 'Assigned Projects'}
+                    </label>
+                    <div className="max-h-28 overflow-y-auto border border-slate-200 rounded-lg p-2.5 bg-slate-50/70 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {projects.map((p) => {
+                        const checked = editForm.assignedProjects.includes(p.id);
+                        return (
+                          <label key={p.id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer hover:text-slate-950">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setEditForm((prev) => ({
+                                  ...prev,
+                                  assignedProjects: checked
+                                    ? prev.assignedProjects.filter((id) => id !== p.id)
+                                    : [...prev.assignedProjects, p.id],
+                                }))
+                              }
+                              className="rounded border-slate-300 text-amber-500 focus:ring-amber-500"
+                            />
+                            <span className="truncate">{p.name} ({p.code})</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
               <div className="pt-2 flex justify-end space-x-2 border-t border-slate-100">
                 <button

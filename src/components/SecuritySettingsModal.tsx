@@ -209,6 +209,27 @@ export const SecuritySettingsModal: React.FC<SecuritySettingsModalProps> = ({
               </button>
             </div>
           </div>
+
+          {/* UU PDP Data Access Export */}
+          <div className="pt-4 border-t border-slate-800 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-semibold text-slate-200">
+                {isId ? 'Privasi & Data Pribadi (UU PDP)' : 'Privacy & Personal Data'}
+              </div>
+              <p className="text-[11px] text-slate-400">
+                {isId
+                  ? 'Unduh salinan data pribadi akun Anda (Pasal 32 UU PDP).'
+                  : 'Download a copy of your account personal data.'}
+              </p>
+            </div>
+            <a
+              href="/api/auth/my-data"
+              download
+              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 shrink-0"
+            >
+              {isId ? 'Unduh JSON' : 'Download JSON'}
+            </a>
+          </div>
         </div>
       </div>
     </div>
