@@ -1,6 +1,41 @@
 {
   "version": 2,
   "skills": {
+    "api-design-review": {
+      "source": "andonimichael/arxitect",
+      "commit": "32143685adb545b813be32685ad8ba8b2cf3cb4b",
+      "sourceType": "github",
+      "skillPath": "plugins/arxitect/skills/api-design-review/SKILL.md",
+      "computedHash": "5a247e041f3e05add8225399ebccd7593e89e38b97bae294f39335dcfd7e8d53"
+    },
+    "architect": {
+      "source": "andonimichael/arxitect",
+      "commit": "32143685adb545b813be32685ad8ba8b2cf3cb4b",
+      "sourceType": "github",
+      "skillPath": "plugins/arxitect/skills/architect/SKILL.md",
+      "computedHash": "00adeb961cfa59a4d392e644eff623d14d4a2b91bb1b6411adb60d9c3785a3c2"
+    },
+    "architecture-review": {
+      "source": "andonimichael/arxitect",
+      "commit": "32143685adb545b813be32685ad8ba8b2cf3cb4b",
+      "sourceType": "github",
+      "skillPath": "plugins/arxitect/skills/architecture-review/SKILL.md",
+      "computedHash": "5b95cd587507ac14f11f9f85509736a5b34304ce3042e0bd4e1ceb8d54362167"
+    },
+    "clean-architecture-review": {
+      "source": "andonimichael/arxitect",
+      "commit": "32143685adb545b813be32685ad8ba8b2cf3cb4b",
+      "sourceType": "github",
+      "skillPath": "plugins/arxitect/skills/clean-architecture-review/SKILL.md",
+      "computedHash": "d4221da8e6d1c4b5d36c5ca062430e23ebdbf3dc7b214207f3e6c2964c79da20"
+    },
+    "oo-design-review": {
+      "source": "andonimichael/arxitect",
+      "commit": "32143685adb545b813be32685ad8ba8b2cf3cb4b",
+      "sourceType": "github",
+      "skillPath": "plugins/arxitect/skills/oo-design-review/SKILL.md",
+      "computedHash": "a05deb20c5663b95b8fad22ca212b0ed1f68b0aa8055432314af7d6582a30528"
+    },
     "owasp-audit": {
       "source": "briiirussell/cybersecurity-skills",
       "commit": "b19875422c1388db8c14d91ba7c1f8343e98c48b",
@@ -14,6 +49,13 @@
       "sourceType": "github",
       "skillPath": "skills/personal-data-protection/SKILL.md",
       "computedHash": "39ce3acb783b1fe15ccb685ed902391e944d0ac6c7543472be27c6a71b1b91ff"
+    },
+    "using-arxitect": {
+      "source": "andonimichael/arxitect",
+      "commit": "32143685adb545b813be32685ad8ba8b2cf3cb4b",
+      "sourceType": "github",
+      "skillPath": "plugins/arxitect/skills/using-arxitect/SKILL.md",
+      "computedHash": "e6c8de597943297d21eff3043429605cd365e2f5302e50e6caa7d5f91f79d8f9"
     }
   }
 }
