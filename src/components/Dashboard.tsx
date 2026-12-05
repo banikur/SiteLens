@@ -37,6 +37,7 @@ import { usePermission, PERMISSIONS } from '../hooks/usePermission';
 import { useLanguage } from '../i18n/LanguageContext';
 
 interface DashboardProps {
+  activeProjectId?: string;
   templates?: ChecklistTemplate[];
   inspections?: InspectionRecord[];
   actions?: CorrectiveAction[];
@@ -115,6 +116,7 @@ function computeSiteProgress(nodes: WorkNode[]): {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
+  activeProjectId,
   inspections = [],
   actions = [],
   projects = [],
@@ -151,6 +153,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
             sites = sitesRes.sites || [];
           } catch {
             sites = [];
+          }
+          if (activeProjectId) {
+            sites = sites.filter((s) => s.id === activeProjectId);
           }
 
           const siteSnapshots: SiteProgressSnapshot[] = await Promise.all(
@@ -196,7 +201,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
         })
       );
 
-      setSnapshots(masterSnapshots);
+      setSnapshots(
+        activeProjectId
+          ? masterSnapshots.filter((m) => m.sites.length > 0)
+          : masterSnapshots
+      );
       setLastUpdated(
         new Date().toLocaleTimeString('id-ID', {
           hour: '2-digit',
@@ -208,7 +217,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [activeProjectId]);
 
   useEffect(() => {
     void loadPortfolioProgress();
@@ -407,9 +416,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
       {activeDashboardTab === 'analytics' ? (
         <div className="flex-1 min-h-0 overflow-y-auto pr-1">
           <AnalyticsReports
-            inspections={inspections}
-            actions={actions}
-            projects={projects}
+            inspections={
+              activeProjectId
+                ? inspections.filter((i) => i.projectId === activeProjectId)
+                : inspections
+            }
+            actions={
+              activeProjectId
+                ? actions.filter((a) => a.projectId === activeProjectId)
+                : actions
+            }
+            projects={
+              activeProjectId
+                ? projects.filter((p) => p.id === activeProjectId)
+                : projects
+            }
           />
         </div>
       ) : (

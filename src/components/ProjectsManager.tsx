@@ -51,6 +51,14 @@ interface TeamAssignment {
   roleId: string;
 }
 
+export type ProjectWorkspaceTab =
+  | 'dashboard'
+  | 'wbs'
+  | 'inspections'
+  | 'capa'
+  | 'schedules'
+  | 'governance';
+
 interface ProjectsManagerProps {
   projects: Project[];
   currentUser?: User;
@@ -64,6 +72,7 @@ interface ProjectsManagerProps {
   ) => Promise<void> | void;
   initialStudioSite?: Project | null;
   onClearInitialStudioSite?: () => void;
+  onOpenProjectWorkspace?: (project: Project, tab?: ProjectWorkspaceTab) => void;
 }
 
 const AVAILABLE_ROLES = [
@@ -85,18 +94,30 @@ export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
   onUpdateProject,
   initialStudioSite,
   onClearInitialStudioSite,
+  onOpenProjectWorkspace,
 }) => {
   const { t } = useLanguage();
   const [selectedProjectForStudio, setSelectedProjectForStudio] = useState<Project | null>(
     initialStudioSite || null
   );
 
+  const openProjectWorkspace = useCallback(
+    (site: Project, tab: ProjectWorkspaceTab = 'dashboard') => {
+      if (onOpenProjectWorkspace) {
+        onOpenProjectWorkspace(site, tab);
+      } else {
+        setSelectedProjectForStudio(site);
+      }
+    },
+    [onOpenProjectWorkspace]
+  );
+
   useEffect(() => {
     if (initialStudioSite) {
-      setSelectedProjectForStudio(initialStudioSite);
+      openProjectWorkspace(initialStudioSite, 'wbs');
       onClearInitialStudioSite?.();
     }
-  }, [initialStudioSite, onClearInitialStudioSite]);
+  }, [initialStudioSite, onClearInitialStudioSite, openProjectWorkspace]);
 
   const isFocusMode = (currentUser as any)?.focusMode === 'setup-flow';
   const { can, isLoading: isLoadingPerms } = usePermission();
@@ -182,7 +203,7 @@ export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
         return;
       }
       if (sitesList.length === 1) {
-        setSelectedProjectForStudio(sitesList[0]);
+        openProjectWorkspace(sitesList[0], 'dashboard');
         return;
       }
       setWbsSitePickerMaster({ master: mp, sites: sitesList });
@@ -1335,10 +1356,10 @@ export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
                               )}
                               <button
                                 type="button"
-                                onClick={() => setSelectedProjectForStudio(site)}
+                                onClick={() => openProjectWorkspace(site, 'dashboard')}
                                 className="px-2.5 py-1 rounded-md bg-[#d4f038] hover:bg-[#c4e820] text-[#0b0e14] font-bold text-[11px] shadow-2xs transition-colors inline-flex items-center space-x-1 cursor-pointer"
                               >
-                                <span>Setup WBS</span>
+                                <span>Workspace</span>
                                 <ExternalLink className="w-3 h-3 text-[#0b0e14]" />
                               </button>
                             </div>
@@ -1458,7 +1479,7 @@ export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
                           <div className="flex items-center justify-end space-x-1.5">
                             <button
                               type="button"
-                              onClick={() => setSelectedProjectForStudio(prj)}
+                              onClick={() => openProjectWorkspace(prj, 'wbs')}
                               className="px-2.5 py-1 rounded-md bg-[#0b0e14] hover:bg-[#1b2230] text-[#d4f038] border border-slate-800 text-[11px] font-bold transition-colors flex items-center space-x-1 cursor-pointer shadow-2xs"
                               title="Buka Rincian Pekerjaan, Jadwal & Tahapan Mutu"
                             >
@@ -2614,7 +2635,7 @@ export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
                   type="button"
                   onClick={() => {
                     setWbsSitePickerMaster(null);
-                    setSelectedProjectForStudio(s);
+                    openProjectWorkspace(s, 'dashboard');
                   }}
                   className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-slate-900 hover:bg-slate-50 transition-all flex items-center justify-between gap-2 cursor-pointer"
                 >

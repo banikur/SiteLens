@@ -87,24 +87,25 @@ export const Navigation: React.FC<NavigationProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isFocusMode = (activeUser as any)?.focusMode === 'setup-flow';
+  const enableCompliance = import.meta.env.VITE_ENABLE_COMPLIANCE === 'true';
 
   const allowedTabs: ActiveTab[] = [
-    'dashboard',
     'projects',
     'team',
+    'templates',
     'settings',
     'builder',
-    'templates',
+    'dashboard',
     'inspections',
     'actions',
-    'compliance',
+    ...(enableCompliance ? (['compliance'] as ActiveTab[]) : []),
   ];
 
   React.useEffect(() => {
     if (!allowedTabs.includes(currentTab)) {
-      onSelectTab('dashboard');
+      onSelectTab('projects');
     }
-  }, [currentTab, onSelectTab]);
+  }, [currentTab, onSelectTab, enableCompliance]);
 
   type NavItem = {
     id: ActiveTab;
@@ -117,30 +118,35 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   const navItems: NavItem[] = [
     {
-      id: 'dashboard' as ActiveTab,
-      label: lang === 'id' ? 'Dashboard' : 'Dashboard',
-      icon: Layers,
-    },
-    {
       id: 'projects' as ActiveTab,
       label: lang === 'id' ? 'Master Project' : 'Master Projects',
       icon: Building2,
     },
     {
-      id: 'inspections' as ActiveTab,
-      label: lang === 'id' ? 'Inspeksi WBS' : 'WBS Inspections',
-      icon: ClipboardCheck,
-    },
-    {
       id: 'team' as ActiveTab,
-      label: lang === 'id' ? 'Manajemen Tim' : 'Team Management',
+      label: lang === 'id' ? 'Tim & Peran' : 'Team & Roles',
       icon: Users,
     },
     {
+      id: 'templates' as ActiveTab,
+      label: lang === 'id' ? 'Master Templates' : 'Master Templates',
+      icon: ClipboardList,
+      count: totalTemplatesCount,
+    },
+    {
       id: 'settings' as ActiveTab,
-      label: lang === 'id' ? 'Pengaturan' : 'Settings',
+      label: lang === 'id' ? 'Pengaturan Perusahaan' : 'Company Settings',
       icon: Settings,
     },
+    ...(enableCompliance
+      ? [
+          {
+            id: 'compliance' as ActiveTab,
+            label: lang === 'id' ? 'Kepatuhan SMK3 & B3' : 'SMK3 & B3 Compliance',
+            icon: Shield,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -278,7 +284,7 @@ export const Navigation: React.FC<NavigationProps> = ({
         {/* Primary Navigation List */}
         <div className="flex-1 py-5 px-3 space-y-1 overflow-y-auto">
           <div className="px-3 pb-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-            {t.nav.operationsHeader}
+            {lang === 'id' ? 'Menu Organisasi' : 'Organization'}
           </div>
           {navItems.map((item) => {
             const Icon = item.icon;
