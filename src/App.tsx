@@ -5,8 +5,10 @@ import {
   InspectionRecord,
   CorrectiveAction,
   Project,
+  SCurveSummary,
   User,
   ActionStatus,
+  WorkNode,
 } from './types';
 import {
   getStoredTemplates,
@@ -34,6 +36,7 @@ import { usePermission, PERMISSIONS } from './hooks/usePermission';
 import { Navigation, ActiveTab } from './components/Navigation';
 import { Dashboard } from './components/Dashboard';
 import { InspectionReviewModal } from './components/InspectionReviewModal';
+import type { ProjectWorkspaceTab } from './components/ProjectsManager';
 
 const ChecklistBuilder = lazy(() =>
   import('./components/ChecklistBuilder').then((m) => ({ default: m.ChecklistBuilder }))
@@ -62,6 +65,43 @@ const SettingsView = lazy(() =>
 const TenantComplianceView = lazy(() =>
   import('./components/TenantComplianceView').then((m) => ({ default: m.TenantComplianceView }))
 );
+const ProjectSetupStudio = lazy(() =>
+  import('./components/ProjectSetupStudio').then((m) => ({ default: m.ProjectSetupStudio }))
+);
+const ProjectSchedulesPanel = lazy(() =>
+  import('./components/ProjectSchedulesPanel').then((m) => ({ default: m.ProjectSchedulesPanel }))
+);
+const ProjectGovernancePanel = lazy(() =>
+  import('./components/ProjectGovernancePanel').then((m) => ({ default: m.ProjectGovernancePanel }))
+);
+const SCurveChart = lazy(() =>
+  import('./components/SCurveChart').then((m) => ({ default: m.SCurveChart }))
+);
+
+const ENABLE_COMPLIANCE = import.meta.env.VITE_ENABLE_COMPLIANCE === 'true';
+
+const VALID_PROJECT_TABS: ProjectWorkspaceTab[] = [
+  'dashboard',
+  'wbs',
+  'inspections',
+  'capa',
+  'schedules',
+  'governance',
+];
+
+function resolveProjectWorkspaceRoute(pathname: string): {
+  projectId: string | null;
+  tab: ProjectWorkspaceTab;
+} {
+  const segs = pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+  if (segs[0]?.toLowerCase() === 'projects' && segs[1]) {
+    const projectId = decodeURIComponent(segs[1]);
+    const rawTab = segs[2]?.toLowerCase() as ProjectWorkspaceTab | undefined;
+    const tab = rawTab && VALID_PROJECT_TABS.includes(rawTab) ? rawTab : 'dashboard';
+    return { projectId, tab };
+  }
+  return { projectId: null, tab: 'dashboard' };
+}
 
 const TAB_TO_PATH: Record<ActiveTab, string> = {
   dashboard: '/dashboard',
@@ -105,6 +145,8 @@ import {
   apiSaveTemplate,
   apiSubmitInspection,
   apiUpdateActionStatus,
+  apiGetProjectWbs,
+  apiGetProjectSCurve,
   fetchAllAppData,
 } from './services/api';
 import {
@@ -121,9 +163,12 @@ function SiteLensWorkspace() {
   const location = useLocation();
   const navigate = useNavigate();
   const currentTab: ActiveTab = resolveTabFromPath(location.pathname);
+  const { projectId: routeProjectId, tab: routeProjectTab } = resolveProjectWorkspaceRoute(
+    location.pathname
+  );
   const setCurrentTab = useCallback(
     (tab: ActiveTab) => {
-      const target = TAB_TO_PATH[tab] || '/dashboard';
+      const target = TAB_TO_PATH[tab] || '/projects';
       if (location.pathname !== target) {
         navigate(target);
       }
@@ -133,9 +178,13 @@ function SiteLensWorkspace() {
 
   useEffect(() => {
     if (location.pathname === '/' || location.pathname === '') {
-      navigate('/dashboard', { replace: true });
+      navigate('/projects', { replace: true });
+      return;
     }
-  }, [location.pathname, navigate]);
+    if (!ENABLE_COMPLIANCE && currentTab === 'compliance') {
+      navigate('/projects', { replace: true });
+    }
+  }, [location.pathname, currentTab, navigate]);
 
   const [initialStudioSite, setInitialStudioSite] = useState<Project | null>(null);
 
@@ -546,6 +595,31 @@ function SiteLensWorkspace() {
     (a) => a.status === 'OPEN' || a.status === 'IN_PROGRESS' || a.status === 'PENDING_VERIFICATION'
   ).length;
 
+  const activeWorkspaceProject = routeProjectId
+    ? projects.find((p) => p.id === routeProjectId) || null
+    : null;
+
+  const [workspaceNodes, setWorkspaceNodes] = useState<WorkNode[]>([]);
+  const [workspaceScurve, setWorkspaceScurve] = useState<SCurveSummary | null>(null);
+
+  const loadWorkspaceData = useCallback(async () => {
+    if (!routeProjectId) return;
+    try {
+      const [wbsRes, scurveRes] = await Promise.all([
+        apiGetProjectWbs(routeProjectId).catch(() => ({ nodes: [] })),
+        apiGetProjectSCurve(routeProjectId).catch(() => ({ scurve: null })),
+      ]);
+      setWorkspaceNodes(wbsRes.nodes || []);
+      setWorkspaceScurve((scurveRes as { scurve?: SCurveSummary | null }).scurve || null);
+    } catch {
+      // ignore workspace preload error
+    }
+  }, [routeProjectId]);
+
+  useEffect(() => {
+    void loadWorkspaceData();
+  }, [loadWorkspaceData]);
+
   const currentTabLabel = () => {
     if (executingTemplate) return t.nav.fieldExecution;
     if (editingTemplate || currentTab === 'builder')
@@ -648,8 +722,8 @@ function SiteLensWorkspace() {
                 setExecutingTemplate(null);
                 setEditingTemplate(null);
               }}
-              onSelectProject={() => {
-                setCurrentTab('projects');
+              onSelectProject={(proj) => {
+                navigate(`/projects/${encodeURIComponent(proj.id)}/dashboard`);
                 setExecutingTemplate(null);
                 setEditingTemplate(null);
               }}
@@ -787,8 +861,7 @@ function SiteLensWorkspace() {
               onNavigateToActions={() => setCurrentTab('actions')}
               onNavigateToProjects={() => setCurrentTab('projects')}
               onOpenSiteWbs={(site) => {
-                setInitialStudioSite(site);
-                setCurrentTab('projects');
+                navigate(`/projects/${encodeURIComponent(site.id)}/wbs`);
               }}
               onNewTemplate={() => {
                 setEditingTemplate(null);
@@ -828,9 +901,9 @@ function SiteLensWorkspace() {
           ) : currentTab === 'inspections' ? (
             <InspectionList
               projects={projects}
+              inspections={inspections}
               onOpenSiteWbs={(site) => {
-                setInitialStudioSite(site);
-                setCurrentTab('projects');
+                navigate(`/projects/${encodeURIComponent(site.id)}/wbs`);
               }}
             />
           ) : currentTab === 'actions' ? (
@@ -840,6 +913,142 @@ function SiteLensWorkspace() {
               onUpdateStatus={handleUpdateActionStatus}
               onAddAction={handleAddAction}
             />
+          ) : currentTab === 'projects' && activeWorkspaceProject ? (
+            <div className="h-full flex flex-col space-y-2.5 overflow-hidden">
+              {/* Project Workspace Header & Sub-Tabs */}
+              <div className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/projects')}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    ← {lang === 'id' ? 'Master Project' : 'Master Projects'}
+                  </button>
+                  <span className="px-2 py-0.5 rounded bg-[#0b0e14] text-[#d4f038] font-mono text-[11px] font-bold shrink-0">
+                    {activeWorkspaceProject.code}
+                  </span>
+                  <span className="text-sm font-bold text-slate-900 truncate">
+                    {activeWorkspaceProject.name}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1 text-xs">
+                  {(
+                    [
+                      { id: 'dashboard', label: lang === 'id' ? 'Dashboard & Kurva S' : 'Dashboard & S-Curve' },
+                      { id: 'wbs', label: lang === 'id' ? 'WBS & Setup' : 'WBS & Setup' },
+                      { id: 'inspections', label: lang === 'id' ? 'Inspeksi & RFI' : 'Inspections & RFI' },
+                      { id: 'capa', label: 'CAPA' },
+                      { id: 'schedules', label: lang === 'id' ? 'Jadwal Rutin' : 'Routine Schedules' },
+                      { id: 'governance', label: lang === 'id' ? 'Governance (Baseline & VO)' : 'Governance (Baseline & VO)' },
+                    ] as { id: ProjectWorkspaceTab; label: string }[]
+                  ).map((subTab) => {
+                    const isActive = routeProjectTab === subTab.id;
+                    return (
+                      <button
+                        key={subTab.id}
+                        type="button"
+                        onClick={() =>
+                          navigate(`/projects/${encodeURIComponent(activeWorkspaceProject.id)}/${subTab.id}`)
+                        }
+                        className={`px-2.5 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[#0b0e14] text-[#d4f038] shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                        }`}
+                      >
+                        {subTab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Project Workspace Body */}
+              <div className="flex-1 min-h-0 overflow-hidden">
+                {routeProjectTab === 'dashboard' ? (
+                  <div className="h-full overflow-y-auto pr-1 space-y-4">
+                    <Dashboard
+                      activeProjectId={activeWorkspaceProject.id}
+                      templates={templates}
+                      inspections={inspections}
+                      actions={actions}
+                      projects={projects}
+                      currentUser={currentUser}
+                      onExecuteTemplate={handleStartInspection}
+                      onReviewInspection={(insp) => setSelectedInspectionForReview(insp)}
+                      onNavigateToTemplates={() => setCurrentTab('templates')}
+                      onNavigateToInspections={() =>
+                        navigate(`/projects/${encodeURIComponent(activeWorkspaceProject.id)}/inspections`)
+                      }
+                      onNavigateToActions={() =>
+                        navigate(`/projects/${encodeURIComponent(activeWorkspaceProject.id)}/capa`)
+                      }
+                      onNavigateToProjects={() => navigate('/projects')}
+                      onOpenSiteWbs={(site) =>
+                        navigate(`/projects/${encodeURIComponent(site.id)}/wbs`)
+                      }
+                      onNewTemplate={() => {
+                        setEditingTemplate(null);
+                        setCurrentTab('builder');
+                      }}
+                      onOpenAIGenerator={() => setAiModalOpen(true)}
+                    />
+                    {workspaceScurve && (
+                      <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+                        <SCurveChart
+                          scurve={workspaceScurve}
+                          nodes={workspaceNodes}
+                          currentUser={currentUser}
+                          onRefresh={() => void loadWorkspaceData()}
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : routeProjectTab === 'wbs' ? (
+                  <ProjectSetupStudio
+                    project={activeWorkspaceProject}
+                    currentUser={currentUser}
+                    onBack={() => navigate('/projects')}
+                  />
+                ) : routeProjectTab === 'inspections' ? (
+                  <InspectionList
+                    projects={projects}
+                    activeProjectId={activeWorkspaceProject.id}
+                    inspections={inspections}
+                    onOpenSiteWbs={(site) =>
+                      navigate(`/projects/${encodeURIComponent(site.id)}/wbs`)
+                    }
+                  />
+                ) : routeProjectTab === 'capa' ? (
+                  <CorrectiveActions
+                    actions={actions}
+                    projects={projects}
+                    activeProjectId={activeWorkspaceProject.id}
+                    workNodes={workspaceNodes}
+                    onUpdateStatus={handleUpdateActionStatus}
+                    onAddAction={handleAddAction}
+                  />
+                ) : routeProjectTab === 'schedules' ? (
+                  <ProjectSchedulesPanel
+                    project={activeWorkspaceProject}
+                    templates={templates}
+                    users={users}
+                    currentUser={currentUser}
+                  />
+                ) : (
+                  <div className="h-full overflow-y-auto bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+                    <ProjectGovernancePanel
+                      project={activeWorkspaceProject}
+                      nodes={workspaceNodes}
+                      currentUser={currentUser}
+                      onRefresh={() => void loadWorkspaceData()}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
           ) : currentTab === 'projects' ? (
             <ProjectsManager
               projects={projects}
@@ -849,8 +1058,11 @@ function SiteLensWorkspace() {
               onUpdateProject={handleUpdateProject}
               initialStudioSite={initialStudioSite}
               onClearInitialStudioSite={() => setInitialStudioSite(null)}
+              onOpenProjectWorkspace={(site, tab = 'dashboard') => {
+                navigate(`/projects/${encodeURIComponent(site.id)}/${tab}`);
+              }}
             />
-          ) : currentTab === 'compliance' ? (
+          ) : ENABLE_COMPLIANCE && currentTab === 'compliance' ? (
             <TenantComplianceView currentUserRole={currentUser.role} />
           ) : currentTab === 'settings' ? (
             <SettingsView currentUser={currentUser} />

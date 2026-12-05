@@ -10,6 +10,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 interface CorrectiveActionsProps {
   actions: CorrectiveAction[];
   projects: Project[];
+  activeProjectId?: string;
   workNodes?: WorkNode[];
   onUpdateStatus: (id: string, status: ActionStatus, notes?: string) => void;
   onAddAction: (action: CorrectiveAction) => void;
@@ -18,6 +19,7 @@ interface CorrectiveActionsProps {
 export const CorrectiveActions: React.FC<CorrectiveActionsProps> = ({
   actions,
   projects,
+  activeProjectId,
   workNodes = [],
   onUpdateStatus,
   onAddAction,
@@ -31,7 +33,7 @@ export const CorrectiveActions: React.FC<CorrectiveActionsProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [newIssue, setNewIssue] = useState('');
   const [newSeverity, setNewSeverity] = useState<ActionSeverity>('high');
-  const [newProjectId, setNewProjectId] = useState<string>(projects[0]?.id || '');
+  const [newProjectId, setNewProjectId] = useState<string>(activeProjectId || projects[0]?.id || '');
   const [newNodeId, setNewNodeId] = useState<string>('');
   const [newZone] = useState<string>('Perimeter Berm & Hoarding');
   const [newAssignee, setNewAssignee] = useState('Mechanic Crew Lead');
@@ -41,8 +43,18 @@ export const CorrectiveActions: React.FC<CorrectiveActionsProps> = ({
 
   const [selectedActionId, setSelectedActionId] = useState<string>('');
 
+  React.useEffect(() => {
+    if (activeProjectId) {
+      setNewProjectId(activeProjectId);
+    }
+  }, [activeProjectId]);
+
+  const scopedActions = activeProjectId
+    ? actions.filter((a) => a.projectId === activeProjectId)
+    : actions;
+
   // Filtered actions
-  const filtered = actions.filter((a) => {
+  const filtered = scopedActions.filter((a) => {
     const matchSeverity = severityFilter === 'all' || a.severity === severityFilter;
     const matchSearch =
       a.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -90,11 +102,11 @@ export const CorrectiveActions: React.FC<CorrectiveActionsProps> = ({
     setNewNodeId('');
   };
 
-  const openCount = actions.filter((a) => a.status === 'OPEN').length;
-  const inProgCount = actions.filter(
+  const openCount = scopedActions.filter((a) => a.status === 'OPEN').length;
+  const inProgCount = scopedActions.filter(
     (a) => a.status === 'IN_PROGRESS' || a.status === 'PENDING_VERIFICATION'
   ).length;
-  const closedCount = actions.filter((a) => a.status === 'CLOSED').length;
+  const closedCount = scopedActions.filter((a) => a.status === 'CLOSED').length;
 
   return (
     <div className="h-full flex flex-col space-y-2 overflow-hidden">
