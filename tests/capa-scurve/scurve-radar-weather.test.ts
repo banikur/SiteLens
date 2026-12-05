@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getMondayOfWeek,
@@ -7,8 +7,8 @@ import {
   calculateSCurveData,
   calculateBottleneckAging,
   calculateWeatherEotImpact,
-} from '../src/utils/scurve';
-import type { WorkNode, WorkStage, InspectionAttempt, DailyWeatherLog } from '../src/types';
+} from '../../src/utils/scurve';
+import type { WorkNode, WorkStage, InspectionAttempt, DailyWeatherLog } from '../../src/types';
 
 test('S-Curve Engine: calendar week cycle strictly aligns Monday 00:00 to Sunday 23:59', () => {
   // 2026-01-07 is Wednesday

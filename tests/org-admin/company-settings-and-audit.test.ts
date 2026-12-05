@@ -1,19 +1,19 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import supertest from 'supertest';
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 
-import { getDb, closeDb } from '../src/server/db/index.ts';
-import { attachSessionUser } from '../src/server/auth/middleware.ts';
-import { apiRouter } from '../src/server/routes/api.ts';
-import { companySettings } from '../src/server/db/schema.ts';
+import { getDb, closeDb } from '../../src/server/db/index.ts';
+import { attachSessionUser } from '../../src/server/auth/middleware.ts';
+import { apiRouter } from '../../src/server/routes/api.ts';
+import { companySettings } from '../../src/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
-import { seedMatrixDatabase } from './fixtures/stage2a-db-seed.ts';
-import { ROLE_USER_MAP } from './fixtures/stage2a-matrix-fixtures.ts';
+import { seedMatrixDatabase } from '../fixtures/stage2a-db-seed.ts';
+import { ROLE_USER_MAP } from '../fixtures/stage2a-matrix-fixtures.ts';
 
 function createTestApp() {
   const app = express();

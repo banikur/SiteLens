@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Tahap 2a-2: Rollout Frontend Otorisasi Integration Tests
  * Corresponds to Blueprint Section H (Tahap 2a-2) and Section 6 (Sub-Tahap 2a-2).
  *
@@ -17,23 +17,23 @@ import express, { type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import supertest from 'supertest';
 
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 
-import { closeDb } from '../src/server/db/index.ts';
-import { attachSessionUser } from '../src/server/auth/middleware.ts';
-import { authRouter } from '../src/server/routes/auth.ts';
-import { apiRouter } from '../src/server/routes/api.ts';
-import { PERMISSIONS } from '../src/types/permissions.ts';
+import { closeDb } from '../../src/server/db/index.ts';
+import { attachSessionUser } from '../../src/server/auth/middleware.ts';
+import { authRouter } from '../../src/server/routes/auth.ts';
+import { apiRouter } from '../../src/server/routes/api.ts';
+import { PERMISSIONS } from '../../src/types/permissions.ts';
 
 // Modular fixtures from stage2a
 import {
   ROLE_USER_MAP,
   PRJ_A_ID,
   PRJ_B_ID,
-} from './fixtures/stage2a-matrix-fixtures.ts';
-import { seedMatrixDatabase } from './fixtures/stage2a-db-seed.ts';
+} from '../fixtures/stage2a-matrix-fixtures.ts';
+import { seedMatrixDatabase } from '../fixtures/stage2a-db-seed.ts';
 
 function createTestApp() {
   const app = express();

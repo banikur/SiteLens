@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Tahap 2b: Role & Permission Editor UI Endpoints & Dynamic Project Membership Tests
  * Corresponds to RECONSTRUCTION_BLUEPRINT.md v2.3 Section 8, Bagian B.2, and Bagian F.5.
  *
@@ -21,23 +21,23 @@ import cookieParser from 'cookie-parser';
 import supertest from 'supertest';
 import { eq, and } from 'drizzle-orm';
 
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 
-import { getDb, closeDb } from '../src/server/db/index.ts';
-import { users, roles, rolePermissions, roleAssignments, projects } from '../src/server/db/schema.ts';
-import { attachSessionUser } from '../src/server/auth/middleware.ts';
-import { authRouter } from '../src/server/routes/auth.ts';
-import { apiRouter } from '../src/server/routes/api.ts';
-import { PERMISSIONS } from '../src/types/permissions.ts';
+import { getDb, closeDb } from '../../src/server/db/index.ts';
+import { users, roles, rolePermissions, roleAssignments, projects } from '../../src/server/db/schema.ts';
+import { attachSessionUser } from '../../src/server/auth/middleware.ts';
+import { authRouter } from '../../src/server/routes/auth.ts';
+import { apiRouter } from '../../src/server/routes/api.ts';
+import { PERMISSIONS } from '../../src/types/permissions.ts';
 
 import {
   ROLE_USER_MAP,
   PRJ_A_ID,
   PRJ_B_ID,
-} from './fixtures/stage2a-matrix-fixtures.ts';
-import { seedMatrixDatabase } from './fixtures/stage2a-db-seed.ts';
+} from '../fixtures/stage2a-matrix-fixtures.ts';
+import { seedMatrixDatabase } from '../fixtures/stage2a-db-seed.ts';
 
 function createTestApp() {
   const app = express();

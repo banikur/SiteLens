@@ -1,15 +1,15 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'http';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { eq } from 'drizzle-orm';
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 process.env.NODE_ENV = 'test';
 
-import { getDb, closeDb } from '../src/server/db/index.ts';
+import { getDb, closeDb } from '../../src/server/db/index.ts';
 import {
   auditLogs,
   checklistTemplates,
@@ -25,11 +25,11 @@ import {
   workNodes,
   workStages,
   workWorkflows,
-} from '../src/server/db/schema.ts';
-import { attachSessionUser } from '../src/server/auth/middleware.ts';
-import { hashSecret, hashSessionToken } from '../src/server/auth/crypto.ts';
-import { seedLegacyRoleAssignments } from '../src/server/auth/rbac.ts';
-import { schedulesRouter } from '../src/server/routes/schedules.ts';
+} from '../../src/server/db/schema.ts';
+import { attachSessionUser } from '../../src/server/auth/middleware.ts';
+import { hashSecret, hashSessionToken } from '../../src/server/auth/crypto.ts';
+import { seedLegacyRoleAssignments } from '../../src/server/auth/rbac.ts';
+import { schedulesRouter } from '../../src/server/routes/schedules.ts';
 import {
   computeNextRunAt,
   doesScheduleMatchDate,
@@ -37,7 +37,7 @@ import {
   getLocalDateParts,
   isWorkingDay,
   runDueInspectionSchedules,
-} from '../src/server/services/scheduleRunner.ts';
+} from '../../src/server/services/scheduleRunner.ts';
 
 function createTestApp() {
   const app = express();

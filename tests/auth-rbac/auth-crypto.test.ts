@@ -1,11 +1,11 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   generateSessionToken,
   hashSecret,
   hashSessionToken,
   verifySecret,
-} from '../src/server/auth/crypto.ts';
+} from '../../src/server/auth/crypto.ts';
 
 test('hashSecret and verifySecret validate matching passwords and reject wrong ones', () => {
   const hash = hashSecret('SiteLens#Pilot2026');

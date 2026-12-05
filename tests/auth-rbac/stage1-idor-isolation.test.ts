@@ -1,14 +1,14 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'http';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { eq } from 'drizzle-orm';
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 
-import { getDb, closeDb } from '../src/server/db/index.ts';
+import { getDb, closeDb } from '../../src/server/db/index.ts';
 import {
   users,
   sessions,
@@ -22,14 +22,14 @@ import {
   correctiveActions,
   checklistTemplates,
   dailyWeatherLogs,
-} from '../src/server/db/schema.ts';
-import { attachSessionUser } from '../src/server/auth/middleware.ts';
-import { hashSessionToken, hashSecret } from '../src/server/auth/crypto.ts';
-import { authRouter } from '../src/server/routes/auth.ts';
-import { apiRouter } from '../src/server/routes/api.ts';
-import { tenantRouter } from '../src/server/routes/tenant.ts';
-import { seedLegacyRoleAssignments } from '../src/server/auth/rbac.ts';
-import { uploadsRouter } from '../src/server/routes/uploads.ts';
+} from '../../src/server/db/schema.ts';
+import { attachSessionUser } from '../../src/server/auth/middleware.ts';
+import { hashSessionToken, hashSecret } from '../../src/server/auth/crypto.ts';
+import { authRouter } from '../../src/server/routes/auth.ts';
+import { apiRouter } from '../../src/server/routes/api.ts';
+import { tenantRouter } from '../../src/server/routes/tenant.ts';
+import { seedLegacyRoleAssignments } from '../../src/server/auth/rbac.ts';
+import { uploadsRouter } from '../../src/server/routes/uploads.ts';
 
 // Create Express test app mounting real middleware and routers
 function createTestApp() {

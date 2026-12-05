@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Stage Focus Setup Flow Test Suite
  * Alur End-to-End: Master Project -> Project Site -> Team Assignment -> Rincian Pekerjaan (WBS)
  *
@@ -29,11 +29,11 @@ import cookieParser from 'cookie-parser';
 import supertest from 'supertest';
 import { eq, and, sql } from 'drizzle-orm';
 
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 
-import { getDb, closeDb } from '../src/server/db/index.ts';
+import { getDb, closeDb } from '../../src/server/db/index.ts';
 import {
   users,
   roles,
@@ -45,19 +45,19 @@ import {
   workWorkflows,
   workStages,
   auditLogs,
-} from '../src/server/db/schema.ts';
-import { attachSessionUser } from '../src/server/auth/middleware.ts';
-import { authRouter } from '../src/server/routes/auth.ts';
-import { apiRouter } from '../src/server/routes/api.ts';
-import { PERMISSIONS } from '../src/types/permissions.ts';
+} from '../../src/server/db/schema.ts';
+import { attachSessionUser } from '../../src/server/auth/middleware.ts';
+import { authRouter } from '../../src/server/routes/auth.ts';
+import { apiRouter } from '../../src/server/routes/api.ts';
+import { PERMISSIONS } from '../../src/types/permissions.ts';
 
 import {
   ROLE_USER_MAP,
   PRJ_A_ID,
   PRJ_B_ID,
   NODE_A_ID,
-} from './fixtures/stage2a-matrix-fixtures.ts';
-import { seedMatrixDatabase } from './fixtures/stage2a-db-seed.ts';
+} from '../fixtures/stage2a-matrix-fixtures.ts';
+import { seedMatrixDatabase } from '../fixtures/stage2a-db-seed.ts';
 
 function createTestApp() {
   const app = express();

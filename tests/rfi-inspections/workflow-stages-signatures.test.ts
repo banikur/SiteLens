@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canProceedToStage,
@@ -6,8 +6,8 @@ import {
   validateDualTrackSignature,
   getNextAttemptNumber,
   generateDefaultStages,
-} from '../src/utils/workflow';
-import type { WorkStage, InspectionAttempt } from '../src/types';
+} from '../../src/utils/workflow';
+import type { WorkStage, InspectionAttempt } from '../../src/types';
 
 test('Workflow Engine: Hold Point strictly blocks progression if unapproved', () => {
   const stages: WorkStage[] = [

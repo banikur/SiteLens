@@ -1,6 +1,6 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { UserRole } from '../src/types/index.ts';
+import type { UserRole } from '../../src/types/index.ts';
 
 test('canonical PRD roles are exactly 5 predefined roles', () => {
   const PRD_ROLES: UserRole[] = [

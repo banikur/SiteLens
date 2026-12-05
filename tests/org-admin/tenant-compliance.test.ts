@@ -1,12 +1,12 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateChemicalHazardStatus,
   calculateSmk3ComplianceScore,
   DEFAULT_SMK3_ELEMENTS,
   STANDARD_NAK_REFERENCE,
-} from '../src/server/services/compliance.ts';
-import type { ChemicalInventoryItem, CorrectiveAction } from '../src/types/index.ts';
+} from '../../src/server/services/compliance.ts';
+import type { ChemicalInventoryItem, CorrectiveAction } from '../../src/types/index.ts';
 
 test('SMK3 criteria counts match PP 50/2012 Lampiran II exactly for all 3 levels', () => {
   const sumAwal = DEFAULT_SMK3_ELEMENTS.reduce((acc, el) => acc + el.totalCriteriaAwal, 0);

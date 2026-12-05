@@ -4,11 +4,11 @@ import http from 'http';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { eq } from 'drizzle-orm';
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 
-import { getDb, closeDb } from '../src/server/db/index.ts';
+import { getDb, closeDb } from '../../src/server/db/index.ts';
 import {
   users,
   sessions,
@@ -24,13 +24,20 @@ import {
   workNodes,
   inspections,
   correctiveActions,
-} from '../src/server/db/schema.ts';
-import { attachSessionUser } from '../src/server/auth/middleware.ts';
-import { hashSessionToken, hashSecret } from '../src/server/auth/crypto.ts';
-import { apiRouter } from '../src/server/routes/api.ts';
-import { authRouter } from '../src/server/routes/auth.ts';
-import { syncRbacCatalog } from '../src/server/auth/rbac.ts';
-import type { ProjectSite } from '../src/types/index.ts';
+  baselineSnapshots,
+  variationOrders,
+  inspectionSchedules,
+  checklistTemplates,
+  dailyWeatherLogs,
+  plannedCurveOverrides,
+  wbsProgressLogs,
+} from '../../src/server/db/schema.ts';
+import { attachSessionUser } from '../../src/server/auth/middleware.ts';
+import { hashSessionToken, hashSecret } from '../../src/server/auth/crypto.ts';
+import { apiRouter } from '../../src/server/routes/api.ts';
+import { authRouter } from '../../src/server/routes/auth.ts';
+import { syncRbacCatalog } from '../../src/server/auth/rbac.ts';
+import type { ProjectSite } from '../../src/types/index.ts';
 
 function createTestApp() {
   const app = express();
@@ -67,8 +74,15 @@ test('Multiple Sites with Leaflet & Merged Employee Assignment', async (t) => {
   await db.delete(workStages);
   await db.delete(workWorkflows);
   await db.delete(workNodes);
+  await db.delete(wbsProgressLogs);
+  await db.delete(variationOrders);
+  await db.delete(baselineSnapshots);
+  await db.delete(dailyWeatherLogs);
+  await db.delete(plannedCurveOverrides);
+  await db.delete(inspectionSchedules);
   await db.delete(correctiveActions);
   await db.delete(inspections);
+  await db.delete(checklistTemplates);
   await db.delete(users);
   await db.delete(projects);
 

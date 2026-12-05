@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Tahap 5: Konsolidasi CAPA 99% Lockout & Drop punchlist_items Tests
  * Corresponds to RECONSTRUCTION_BLUEPRINT.md v2.3 Section 1394-1408.
  *
@@ -20,11 +20,11 @@ import cookieParser from 'cookie-parser';
 import supertest from 'supertest';
 import { eq } from 'drizzle-orm';
 
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 
-import { getDb } from '../src/server/db/index.ts';
+import { getDb } from '../../src/server/db/index.ts';
 import {
   users,
   projects,
@@ -33,17 +33,17 @@ import {
   workStages,
   correctiveActions,
   roleAssignments,
-} from '../src/server/db/schema.ts';
-import { attachSessionUser } from '../src/server/auth/middleware.ts';
-import { authRouter } from '../src/server/routes/auth.ts';
-import { apiRouter } from '../src/server/routes/api.ts';
-import { calculateSSOTSCurveData } from '../src/server/services/scurveEngine.ts';
-import { generateProjectCalendarWeeks } from '../src/utils/scurve.ts';
+} from '../../src/server/db/schema.ts';
+import { attachSessionUser } from '../../src/server/auth/middleware.ts';
+import { authRouter } from '../../src/server/routes/auth.ts';
+import { apiRouter } from '../../src/server/routes/api.ts';
+import { calculateSSOTSCurveData } from '../../src/server/services/scurveEngine.ts';
+import { generateProjectCalendarWeeks } from '../../src/utils/scurve.ts';
 import {
   ROLE_USER_MAP,
   PRJ_A_ID,
-} from './fixtures/stage2a-matrix-fixtures.ts';
-import { seedMatrixDatabase } from './fixtures/stage2a-db-seed.ts';
+} from '../fixtures/stage2a-matrix-fixtures.ts';
+import { seedMatrixDatabase } from '../fixtures/stage2a-db-seed.ts';
 
 function createTestApp() {
   const app = express();

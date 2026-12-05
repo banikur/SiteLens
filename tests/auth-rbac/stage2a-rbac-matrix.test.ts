@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Tahap 2a: RBAC Matrix, Route Registry Reflection & Isolation Verification
  *
  * Optimized for speed:
@@ -23,13 +23,13 @@ import cookieParser from 'cookie-parser';
 import supertest from 'supertest';
 import { eq, and } from 'drizzle-orm';
 
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 
-import { getDb, closeDb } from '../src/server/db/index.ts';
-import { users, roleAssignments } from '../src/server/db/schema.ts';
-import { attachSessionUser, requireAuth } from '../src/server/auth/middleware.ts';
+import { getDb, closeDb } from '../../src/server/db/index.ts';
+import { users, roleAssignments } from '../../src/server/db/schema.ts';
+import { attachSessionUser, requireAuth } from '../../src/server/auth/middleware.ts';
 import {
   PERMISSIONS,
   BUILTIN_ROLES,
@@ -37,23 +37,23 @@ import {
   seedLegacyRoleAssignments,
   syncUserLegacyAssignments,
   requirePermission,
-} from '../src/server/auth/rbac.ts';
-import { hashSecret, hashSessionToken } from '../src/server/auth/crypto.ts';
-import { apiRouter } from '../src/server/routes/api.ts';
-import { tenantRouter } from '../src/server/routes/tenant.ts';
-import { notificationsRouter } from '../src/server/routes/notifications.ts';
-import { uploadsRouter } from '../src/server/routes/uploads.ts';
-import { authRouter } from '../src/server/routes/auth.ts';
-import { projectControlRouter } from '../src/server/routes/projectControl.ts';
+} from '../../src/server/auth/rbac.ts';
+import { hashSecret, hashSessionToken } from '../../src/server/auth/crypto.ts';
+import { apiRouter } from '../../src/server/routes/api.ts';
+import { tenantRouter } from '../../src/server/routes/tenant.ts';
+import { notificationsRouter } from '../../src/server/routes/notifications.ts';
+import { uploadsRouter } from '../../src/server/routes/uploads.ts';
+import { authRouter } from '../../src/server/routes/auth.ts';
+import { projectControlRouter } from '../../src/server/routes/projectControl.ts';
 
 // Modular fixtures
 import {
   ROLE_KEYS, ROLE_USER_MAP, PRJ_A_ID, PRJ_B_ID,
   NODE_B_ID, type BuiltinRoleKey,
-} from './fixtures/stage2a-matrix-fixtures.ts';
-import { MUTATION_ROUTES } from './fixtures/stage2a-mutation-routes.ts';
-import { seedMatrixDatabase, restoreDeletables } from './fixtures/stage2a-db-seed.ts';
-import { scanAppRoutes } from './helpers/express-route-scanner.ts';
+} from '../fixtures/stage2a-matrix-fixtures.ts';
+import { MUTATION_ROUTES } from '../fixtures/stage2a-mutation-routes.ts';
+import { seedMatrixDatabase, restoreDeletables } from '../fixtures/stage2a-db-seed.ts';
+import { scanAppRoutes } from '../helpers/express-route-scanner.ts';
 
 // ---------------------------------------------------------------------------
 // App factory (created once per suite)
@@ -483,7 +483,7 @@ test('Tahap 2a: RBAC Matrix, Route Registry Reflection & Isolation Verification'
     const db = getDb();
     if (!db) throw new Error('DB unavailable');
 
-    const { auditLogs } = await import('../src/server/db/schema.ts');
+    const { auditLogs } = await import('../../src/server/db/schema.ts');
 
     // 1. head_office_pmo has system.break_glass → with X-Break-Glass: true, any protected route passes
     const pmoToken = ROLE_USER_MAP.head_office_pmo.token;
@@ -533,7 +533,7 @@ test('Tahap 2a: RBAC Matrix, Route Registry Reflection & Isolation Verification'
   await t.test('7.i. Lazy-seed removed & syncUserLegacyAssignments verification', async () => {
     const db = getDb();
     if (!db) throw new Error('DB unavailable');
-    const { sessions } = await import('../src/server/db/schema.ts');
+    const { sessions } = await import('../../src/server/db/schema.ts');
 
     // Create a user with a valid role but NO role_assignments
     const orphanId = 'eeeeeeee-0001-4000-8000-000000000001';

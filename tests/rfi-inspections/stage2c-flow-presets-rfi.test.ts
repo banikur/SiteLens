@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Tahap 2c: RFI Flow Presets, Status 'requested', and Four-Eyes Enforcement Tests
  * Corresponds to RECONSTRUCTION_BLUEPRINT.md v2.3 Section 1320-1335 and Bagian 8 & 9.
  *
@@ -18,11 +18,11 @@ import cookieParser from 'cookie-parser';
 import supertest from 'supertest';
 import { eq } from 'drizzle-orm';
 
-import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from './helpers/setup-test-db.ts';
+import { ensureTestDatabaseSchema, TEST_DATABASE_URL } from '../helpers/setup-test-db.ts';
 
 process.env.DATABASE_URL = TEST_DATABASE_URL;
 
-import { getDb, closeDb } from '../src/server/db/index.ts';
+import { getDb, closeDb } from '../../src/server/db/index.ts';
 import {
   users,
   projects,
@@ -32,25 +32,25 @@ import {
   inspectionAttempts,
   flowPresets,
   flowPresetSteps,
-} from '../src/server/db/schema.ts';
-import { attachSessionUser } from '../src/server/auth/middleware.ts';
-import { authRouter } from '../src/server/routes/auth.ts';
-import { apiRouter } from '../src/server/routes/api.ts';
-import { PERMISSIONS } from '../src/types/permissions.ts';
+} from '../../src/server/db/schema.ts';
+import { attachSessionUser } from '../../src/server/auth/middleware.ts';
+import { authRouter } from '../../src/server/routes/auth.ts';
+import { apiRouter } from '../../src/server/routes/api.ts';
+import { PERMISSIONS } from '../../src/types/permissions.ts';
 import {
   validateFourEyes,
   validateFourEyesDetails,
   canProceedToStage,
-} from '../src/utils/workflow.ts';
-import { calculateBottleneckAging } from '../src/utils/scurve.ts';
-import type { WorkStage, InspectionAttempt } from '../src/types/index.ts';
+} from '../../src/utils/workflow.ts';
+import { calculateBottleneckAging } from '../../src/utils/scurve.ts';
+import type { WorkStage, InspectionAttempt } from '../../src/types/index.ts';
 
 import {
   ROLE_USER_MAP,
   PRJ_A_ID,
   PRJ_B_ID,
-} from './fixtures/stage2a-matrix-fixtures.ts';
-import { seedMatrixDatabase } from './fixtures/stage2a-db-seed.ts';
+} from '../fixtures/stage2a-matrix-fixtures.ts';
+import { seedMatrixDatabase } from '../fixtures/stage2a-db-seed.ts';
 
 function createTestApp() {
   const app = express();

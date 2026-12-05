@@ -1,4 +1,4 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildWbsTree,
@@ -10,8 +10,8 @@ import {
   calculateSiblingWeightSum,
   reparentNode,
   isNodeInAllowedDetailingSubtree,
-} from '../src/utils/wbs';
-import type { WorkNode } from '../src/types';
+} from '../../src/utils/wbs';
+import type { WorkNode } from '../../src/types';
 
 test('WBS Tree: builds a nested tree with correct depth levels and children', () => {
   const sampleNodes: WorkNode[] = [

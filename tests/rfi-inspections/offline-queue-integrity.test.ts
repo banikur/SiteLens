@@ -1,4 +1,4 @@
-import test, { describe, beforeEach } from 'node:test';
+﻿import test, { describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   setCustomOfflineDb,
@@ -11,7 +11,7 @@ import {
   deleteRejectedDraft,
   exportRejectedDraftsAsJson,
   OFFLINE_PHOTO_PREFIX,
-} from '../src/services/offlineQueue';
+} from '../../src/services/offlineQueue';
 import {
   setCustomAuthOfflineDb,
   savePermissionSnapshot,
@@ -20,7 +20,7 @@ import {
   canOffline,
   clearPermissionSnapshot,
   SNAPSHOT_TTL_MS,
-} from '../src/services/authOffline';
+} from '../../src/services/authOffline';
 import {
   setCustomWbsOfflineDb,
   saveOfflineWbsAttempt,
@@ -29,8 +29,8 @@ import {
   getOfflineStageDraft,
   deleteOfflineStageDraft,
   clearAllOfflineWbsData,
-} from '../src/services/wbsOfflineStore';
-import type { InspectionRecord, CorrectiveAction, InspectionAttempt } from '../src/types';
+} from '../../src/services/wbsOfflineStore';
+import type { InspectionRecord, CorrectiveAction, InspectionAttempt } from '../../src/types';
 
 function createMockIdb(storeNames: string[]) {
   const storage: Record<string, Map<string, any>> = {};

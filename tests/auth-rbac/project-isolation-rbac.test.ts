@@ -1,6 +1,6 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { UserRole, ProjectMember, User } from '../src/types/index.ts';
+import type { UserRole, ProjectMember, User } from '../../src/types/index.ts';
 
 /**
  * Simulates Core RBAC project access verification logic
