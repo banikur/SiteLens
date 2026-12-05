@@ -18,8 +18,55 @@ import { generateProjectCalendarWeeks, calculateSCurveData, calculateBottleneckA
 import { recalculateAndSaveNodeRollups } from "../wbs.ts";
 import { calculateSSOTSCurveData } from "../services/scurveEngine.ts";
 import { computeWbsCriticalPath } from "../../utils/wbs.ts";
-import type { ApprovalDecision, ChecklistTemplate, InspectionEvidence, InspectionStatus, UserRole, WorkflowStep } from "../../types/index.ts";
+import type { ApprovalDecision, ChecklistSection, ChecklistTemplate, InspectionEvidence, InspectionStatus, UserRole, WorkflowStep } from "../../types/index.ts";
 import { VALID_ROLES, resolveClientTimestamp, resolveUuid, logAudit, resolveApplicableWorkflowSteps, computeInspectionScore, applyEvidenceIntegrity } from "./shared.ts";
+
+function validateStageChecklistAnswers(
+  schema: ChecklistSection[] | null | undefined,
+  answers: unknown
+): { valid: boolean; errors: string[] } {
+  if (!Array.isArray(schema) || schema.length === 0) {
+    return { valid: true, errors: [] };
+  }
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) {
+    return { valid: false, errors: ['Jawaban checklist harus berupa objek JSON yang valid.'] };
+  }
+  const ansRecord = answers as Record<string, any>;
+  const errors: string[] = [];
+
+  for (const section of schema) {
+    for (const field of section.fields ?? []) {
+      if (field.type === 'instruction') {
+        continue;
+      }
+
+      if (field.condition?.dependsOnFieldId) {
+        const depVal = ansRecord[field.condition.dependsOnFieldId];
+        const matches =
+          field.condition.operator === 'not_equals'
+            ? depVal !== field.condition.value
+            : depVal === field.condition.value;
+        if (!matches) {
+          continue;
+        }
+      }
+
+      const val = ansRecord[field.id];
+      const isEmpty = val === undefined || val === null || (typeof val === 'string' && val.trim() === '');
+
+      if (field.required && isEmpty) {
+        errors.push(`Field "${field.label}" wajib diisi.`);
+        continue;
+      }
+
+      if (!isEmpty && field.type === 'number' && !Number.isFinite(Number(val))) {
+        errors.push(`Field "${field.label}" harus berupa angka yang valid.`);
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
 
 export function registerWbsStageRoutes(router: Router) {
 router.get(
@@ -1279,8 +1326,24 @@ router.post(
       .where(eq(workStages.workflowId, existingWf.id));
 
     if (existingStages.length === 0) {
+      const masterTemplates = await db
+        .select()
+        .from(checklistTemplates)
+        .where(eq(checklistTemplates.isMasterTemplate, true));
+      const fallbackTemplates =
+        masterTemplates.length > 0 ? masterTemplates : await db.select().from(checklistTemplates);
+
+      if (fallbackTemplates.length === 0) {
+        res.status(400).json({
+          error: 'Tidak ada Master Template checklist yang tersedia. Buat atau seed Master Template terlebih dahulu.',
+        });
+        return;
+      }
+
       const templates = generateDefaultStages(matchedNode.name);
-      for (const tpl of templates) {
+      for (let i = 0; i < templates.length; i++) {
+        const tpl = templates[i];
+        const linkedTemplate = fallbackTemplates[i % fallbackTemplates.length];
         await db.insert(workStages).values({
           workflowId: existingWf.id,
           stageOrder: tpl.stageOrder,
@@ -1288,6 +1351,8 @@ router.post(
           name: tpl.name,
           assignedRole: tpl.assignedRole,
           approvalRole: tpl.approvalRole,
+          templateId: linkedTemplate.id,
+          checklistSchema: linkedTemplate.sections ?? [],
           requiresWetSignature: tpl.requiresWetSignature,
           status: 'pending',
         });
@@ -1326,10 +1391,26 @@ router.post(
 
     const projectScopeId = String(req.params.projectId || '');
     const nodeScopeId = String(req.params.nodeId || '');
-    const { name, stageType = 'work', requiresWetSignature = false } = req.body ?? {};
+    const { name, stageType = 'work', requiresWetSignature = false, templateId } = req.body ?? {};
 
     if (!name || !String(name).trim()) {
       res.status(400).json({ error: 'Nama tahapan wajib diisi.' });
+      return;
+    }
+
+    if (!templateId || typeof templateId !== 'string' || !templateId.trim()) {
+      res.status(400).json({ error: 'Master Template (templateId) wajib dipilih untuk setiap tahapan.' });
+      return;
+    }
+
+    const [matchedTemplate] = await db
+      .select()
+      .from(checklistTemplates)
+      .where(eq(checklistTemplates.id, templateId.trim() as any))
+      .limit(1);
+
+    if (!matchedTemplate) {
+      res.status(400).json({ error: 'Master Template tidak ditemukan.' });
       return;
     }
 
@@ -1383,6 +1464,8 @@ router.post(
         name: String(name).trim(),
         assignedRole: 'Project / Site Engineer',
         approvalRole: 'QA/QC Lead / Owner Inspector',
+        templateId: matchedTemplate.id,
+        checklistSchema: matchedTemplate.sections ?? [],
         requiresWetSignature: Boolean(requiresWetSignature),
         status: 'pending',
       })
@@ -1439,10 +1522,30 @@ router.put(
       return;
     }
 
-    const { name, stageType } = req.body ?? {};
-    const updates: Partial<typeof workStages.$inferInsert> = {};
+    const { name, stageType, templateId, requiresWetSignature } = req.body ?? {};
+    if (!templateId || typeof templateId !== 'string' || !templateId.trim()) {
+      res.status(400).json({ error: 'Master Template (templateId) wajib dipilih saat memperbarui tahapan.' });
+      return;
+    }
+
+    const [matchedTemplate] = await db
+      .select()
+      .from(checklistTemplates)
+      .where(eq(checklistTemplates.id, templateId.trim() as any))
+      .limit(1);
+
+    if (!matchedTemplate) {
+      res.status(400).json({ error: 'Master Template tidak ditemukan.' });
+      return;
+    }
+
+    const updates: Partial<typeof workStages.$inferInsert> = {
+      templateId: matchedTemplate.id,
+      checklistSchema: matchedTemplate.sections ?? [],
+    };
     if (typeof name === 'string' && name.trim()) updates.name = name.trim();
     if (stageType && ['work', 'hold', 'review'].includes(stageType)) updates.stageType = stageType;
+    if (typeof requiresWetSignature === 'boolean') updates.requiresWetSignature = requiresWetSignature;
 
     const [updated] = await db
       .update(workStages)
@@ -1750,6 +1853,16 @@ router.post(
     }
 
     const body = req.body || {};
+
+    // Validate answers against stage's snapshotted checklistSchema
+    const answersCheck = validateStageChecklistAnswers(targetStage.checklistSchema, body.answers ?? {});
+    if (!answersCheck.valid) {
+      res.status(400).json({
+        error: answersCheck.errors[0],
+        validationErrors: answersCheck.errors,
+      });
+      return;
+    }
 
     // Validate dual-track signature
     const sigCheck = validateDualTrackSignature(

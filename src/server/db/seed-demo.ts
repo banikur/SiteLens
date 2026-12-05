@@ -8,8 +8,10 @@ import {
   projects,
   roleAssignments,
   workNodes,
+  checklistTemplates,
 } from './schema.ts';
 import { hashSecret } from '../auth/crypto.ts';
+import { getLocalizedSeedData } from '../../data/mockData.ts';
 
 function toUuid(id: string): string {
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
@@ -72,6 +74,9 @@ export async function runDemoSeed() {
     ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "sites" jsonb DEFAULT '[]'::jsonb NOT NULL;
     ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "flow_preset_id" uuid;
     ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "require_pm_approval_for_detailing" boolean DEFAULT false NOT NULL;
+    ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "timezone" text DEFAULT 'Asia/Jakarta' NOT NULL;
+    ALTER TABLE "projects" ADD COLUMN IF NOT EXISTS "working_days" text[] DEFAULT ARRAY['mon', 'tue', 'wed', 'thu', 'fri', 'sat']::text[] NOT NULL;
+    ALTER TABLE "work_stages" ADD COLUMN IF NOT EXISTS "template_id" uuid;
     ALTER TABLE "work_nodes" ADD COLUMN IF NOT EXISTS "allow_detailing" boolean DEFAULT false NOT NULL;
     ALTER TABLE "work_nodes" ADD COLUMN IF NOT EXISTS "detailing_status" text DEFAULT 'active' NOT NULL;
     ALTER TABLE "work_nodes" ADD COLUMN IF NOT EXISTS "volume" numeric(12, 2);
@@ -81,6 +86,41 @@ export async function runDemoSeed() {
   console.log('🌱 Starting idempotent Demo Setup Flow Seed...');
 
   const passwordHash = hashSecret(password.trim());
+
+  // 0. Ensure default Master Templates exist idempotently
+  const seedData = getLocalizedSeedData('en');
+  for (const t of seedData.templates) {
+    await db
+      .insert(checklistTemplates)
+      .values({
+        id: toUuid(t.id),
+        title: t.title,
+        category: t.category,
+        description: t.description,
+        version: t.version,
+        standardBody: t.tags.some((tag) => tag.includes('ASME'))
+          ? ('ASME' as const)
+          : t.tags.some((tag) => tag.includes('ISO'))
+          ? ('ISO' as const)
+          : t.tags.some((tag) => tag.includes('SNI'))
+          ? ('SNI' as const)
+          : ('Custom' as const),
+        standardCode: t.tags.find((tag) => /ISO|ASME|API|SNI|OSHA|ACI/.test(tag)) || null,
+        projectId: null,
+        targetRole: t.targetRole || null,
+        requiresApproval: t.requiresApproval,
+        approvalRole: t.approvalRole || null,
+        workflowSteps: [],
+        estimatedMinutes: t.estimatedMinutes,
+        sections: t.sections,
+        tags: t.tags,
+        isMasterTemplate: true,
+        authorId: null,
+        authorName: t.authorName,
+        authorRole: t.authorRole,
+      })
+      .onConflictDoNothing({ target: checklistTemplates.id });
+  }
 
   // 1. Demo Users & Employees
   const DEMO_USERS = [

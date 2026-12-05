@@ -14,6 +14,8 @@ import { uploadsRouter } from './src/server/routes/uploads.ts';
 import { notificationsRouter } from './src/server/routes/notifications.ts';
 import { tenantRouter } from './src/server/routes/tenant.ts';
 import { projectControlRouter } from './src/server/routes/projectControl.ts';
+import { schedulesRouter } from './src/server/routes/schedules.ts';
+import { startScheduleRunner } from './src/server/services/scheduleRunner.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -132,6 +134,7 @@ async function startServer() {
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/tenant', tenantRouter);
   app.use('/api', projectControlRouter);
+  app.use('/api', schedulesRouter);
   app.use('/api', apiRouter);
 
   app.get('/api/health', async (_req, res) => {
@@ -440,6 +443,10 @@ Rules for structuring the checklist:
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
+  }
+
+  if (process.env.NODE_ENV !== 'test') {
+    startScheduleRunner();
   }
 
   app.listen(PORT, '0.0.0.0', () => {

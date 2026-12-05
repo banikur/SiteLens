@@ -176,6 +176,8 @@ export interface InspectionRecord {
   inspectorId: string;
   inspectorName: string;
   inspectorRole: UserRole;
+  scheduleId?: string | null;
+  scheduledDate?: string | null;
   status: InspectionStatus;
   clientMutationId?: string;
   currentStepIndex?: number;
@@ -283,6 +285,8 @@ export interface Project {
   sites?: ProjectSite[];
   leadManager: string;
   capaLockoutSeverities?: string[];
+  timezone?: string;
+  workingDays?: string[];
   flowPresetId?: string | null;
   requirePmApprovalForDetailing?: boolean;
   activeInspectionsCount: number;
@@ -439,6 +443,7 @@ export interface WorkStage {
   name: string;
   assignedRole: UserRole;
   approvalRole?: UserRole | null;
+  templateId?: string | null;
   checklistSchema?: ChecklistSection[];
   requiresWetSignature: boolean;
   status: StageStatus;
@@ -641,5 +646,24 @@ export interface CompanySettings {
   letterheadSubheader: string;
   documentRegistrationNo: string;
   updatedAt?: string;
+}
+
+export type ScheduleFrequency = 'daily' | 'weekly' | 'monthly';
+
+export interface InspectionSchedule {
+  id: string;
+  projectId: string;
+  templateId: string;
+  title: string;
+  frequency: ScheduleFrequency;
+  dayOfWeek?: number | null;
+  dayOfMonth?: number | null;
+  assigneeId?: string | null;
+  siteZone: string;
+  isActive: boolean;
+  lastRunAt?: string | null;
+  nextRunAt?: string | null;
+  createdBy?: string | null;
+  createdAt: string;
 }
 

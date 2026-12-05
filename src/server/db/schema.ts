@@ -136,6 +136,11 @@ export const projects = pgTable('projects', {
     .array()
     .notNull()
     .default(sql`ARRAY['critical', 'high']::text[]`),
+  timezone: text('timezone').notNull().default('Asia/Jakarta'),
+  workingDays: text('working_days')
+    .array()
+    .notNull()
+    .default(sql`ARRAY['mon', 'tue', 'wed', 'thu', 'fri', 'sat']::text[]`),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -164,47 +169,78 @@ export const checklistTemplates = pgTable('checklist_templates', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const inspections = pgTable('inspections', {
+export const inspectionSchedules = pgTable('inspection_schedules', {
   id: uuid('id').primaryKey().defaultRandom(),
-  clientMutationId: text('client_mutation_id').unique(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
   templateId: uuid('template_id')
     .notNull()
     .references(() => checklistTemplates.id, { onDelete: 'restrict' }),
-  templateTitle: text('template_title').notNull(),
-  category: text('category').$type<ChecklistCategory>().notNull(),
-  projectId: uuid('project_id')
-    .notNull()
-    .references(() => projects.id, { onDelete: 'restrict' }),
-  projectName: text('project_name').notNull(),
-  siteZone: text('site_zone').notNull(),
-  inspectorId: uuid('inspector_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'restrict' }),
-  inspectorName: text('inspector_name').notNull(),
-  inspectorRole: text('inspector_role').$type<UserRole>().notNull(),
-  status: text('status').$type<InspectionStatus>().notNull().default('draft'),
-  currentStepIndex: integer('current_step_index').notNull().default(0),
-  approvalHistory: jsonb('approval_history').$type<ApprovalDecision[]>().notNull().default([]),
-  answers: jsonb('answers').$type<Record<string, any>>().notNull().default({}),
-  evidencePhotos: jsonb('evidence_photos').$type<InspectionEvidence[]>().notNull().default([]),
-  signatureData: jsonb('signature_data').$type<{
-    signedBy: string;
-    signedAt: string;
-    signatureType: 'digital_stamp' | 'drawn';
-    canvasDataUrl?: string;
-  }>(),
-  scorePercent: integer('score_percent').notNull().default(0),
-  passedCount: integer('passed_count').notNull().default(0),
-  failedCount: integer('failed_count').notNull().default(0),
-  nonApplicableCount: integer('non_applicable_count').notNull().default(0),
-  notes: text('notes'),
-  submittedAt: timestamp('submitted_at', { withTimezone: true }),
-  reviewedBy: text('reviewed_by'),
-  reviewedRole: text('reviewed_role').$type<UserRole>(),
-  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
-  reviewNotes: text('review_notes'),
+  title: text('title').notNull(),
+  frequency: text('frequency').$type<'daily' | 'weekly' | 'monthly'>().notNull(),
+  dayOfWeek: integer('day_of_week'),
+  dayOfMonth: integer('day_of_month'),
+  assigneeId: uuid('assignee_id').references(() => users.id, { onDelete: 'set null' }),
+  siteZone: text('site_zone').notNull().default('General'),
+  isActive: boolean('is_active').notNull().default(true),
+  lastRunAt: timestamp('last_run_at', { withTimezone: true }),
+  nextRunAt: timestamp('next_run_at', { withTimezone: true }),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const inspections = pgTable(
+  'inspections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    clientMutationId: text('client_mutation_id').unique(),
+    templateId: uuid('template_id')
+      .notNull()
+      .references(() => checklistTemplates.id, { onDelete: 'restrict' }),
+    templateTitle: text('template_title').notNull(),
+    category: text('category').$type<ChecklistCategory>().notNull(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'restrict' }),
+    projectName: text('project_name').notNull(),
+    siteZone: text('site_zone').notNull(),
+    inspectorId: uuid('inspector_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    inspectorName: text('inspector_name').notNull(),
+    inspectorRole: text('inspector_role').$type<UserRole>().notNull(),
+    scheduleId: uuid('schedule_id').references(() => inspectionSchedules.id, { onDelete: 'set null' }),
+    scheduledDate: date('scheduled_date'),
+    status: text('status').$type<InspectionStatus>().notNull().default('draft'),
+    currentStepIndex: integer('current_step_index').notNull().default(0),
+    approvalHistory: jsonb('approval_history').$type<ApprovalDecision[]>().notNull().default([]),
+    answers: jsonb('answers').$type<Record<string, any>>().notNull().default({}),
+    evidencePhotos: jsonb('evidence_photos').$type<InspectionEvidence[]>().notNull().default([]),
+    signatureData: jsonb('signature_data').$type<{
+      signedBy: string;
+      signedAt: string;
+      signatureType: 'digital_stamp' | 'drawn';
+      canvasDataUrl?: string;
+    }>(),
+    scorePercent: integer('score_percent').notNull().default(0),
+    passedCount: integer('passed_count').notNull().default(0),
+    failedCount: integer('failed_count').notNull().default(0),
+    nonApplicableCount: integer('non_applicable_count').notNull().default(0),
+    notes: text('notes'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    reviewedBy: text('reviewed_by'),
+    reviewedRole: text('reviewed_role').$type<UserRole>(),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewNotes: text('review_notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('inspections_schedule_date_uidx')
+      .on(table.scheduleId, table.scheduledDate)
+      .where(sql`${table.scheduleId} IS NOT NULL AND ${table.scheduledDate} IS NOT NULL`),
+  ]
+);
 
 export const correctiveActions = pgTable('corrective_actions', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -339,6 +375,7 @@ export const workStages = pgTable('work_stages', {
   name: text('name').notNull(),
   assignedRole: text('assigned_role').$type<UserRole>().notNull(),
   approvalRole: text('approval_role').$type<UserRole>(),
+  templateId: uuid('template_id').references(() => checklistTemplates.id, { onDelete: 'restrict' }),
   checklistSchema: jsonb('checklist_schema').$type<ChecklistSection[]>().notNull().default([]),
   requiresWetSignature: boolean('requires_wet_signature').notNull().default(false),
   status: text('status').$type<'pending' | 'requested' | 'in_progress' | 'submitted' | 'approved' | 'rejected'>().notNull().default('pending'),
