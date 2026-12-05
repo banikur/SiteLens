@@ -14,15 +14,23 @@ import {
   FileCheck2,
   RefreshCw,
   CheckSquare,
+  Edit2,
 } from 'lucide-react';
-import type { WorkNode, WorkWorkflow, WorkStage, InspectionAttempt, Project, User } from '../types';
+import type { WorkNode, WorkWorkflow, WorkStage, InspectionAttempt, Project, User, ChecklistTemplate } from '../types';
 import {
   apiGetNodeWorkflow,
   apiInitDefaultWorkflow,
+  apiAddWbsStage,
+  apiUpdateWbsStage,
   apiRequestStageRfi,
   apiSubmitStageAttempt,
   apiReviewStageAttempt,
 } from '../services/api';
+import {
+  StageChecklistForm,
+  buildInitialChecklistAnswers,
+  validateChecklistAnswers,
+} from './StageChecklistForm';
 import { canProceedToStage, validateFourEyes, validateFourEyesDetails } from '../utils/workflow';
 import { SignatureCanvasModal } from './SignatureCanvasModal';
 import { PhysicalSheetModal } from './PhysicalSheetModal';
@@ -66,20 +74,39 @@ export const NodeWorkflowModal: React.FC<NodeWorkflowModalProps> = ({
   const [capturedWetScanUrl, setCapturedWetScanUrl] = useState<string | null>(null);
 
   // Submission answers state
-  const [checkpoint1, setCheckpoint1] = useState(true);
-  const [checkpoint2, setCheckpoint2] = useState(true);
-  const [checkpoint3, setCheckpoint3] = useState(true);
+  const [checklistAnswers, setChecklistAnswers] = useState<Record<string, any>>({});
   const [submissionNotes, setSubmissionNotes] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+
+  // Master Templates & stage create/edit state
+  const [templates, setTemplates] = useState<ChecklistTemplate[]>([]);
+  const [newStageName, setNewStageName] = useState('');
+  const [newStageType, setNewStageType] = useState<'work' | 'hold' | 'review'>('work');
+  const [newStageTemplateId, setNewStageTemplateId] = useState('');
+  const [addingStage, setAddingStage] = useState(false);
+  const [editingStageId, setEditingStageId] = useState<string | null>(null);
+  const [editingStageName, setEditingStageName] = useState('');
+  const [editingStageType, setEditingStageType] = useState<'work' | 'hold' | 'review'>('work');
+  const [editingStageTemplateId, setEditingStageTemplateId] = useState('');
 
   const loadWorkflowData = async () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await apiGetNodeWorkflow(project.id, node.id);
+      const [res, tplRes] = await Promise.all([
+        apiGetNodeWorkflow(project.id, node.id),
+        fetch('/api/templates', { credentials: 'include' })
+          .then((r) => (r.ok ? (r.json() as Promise<{ templates?: ChecklistTemplate[] }>) : { templates: [] }))
+          .catch(() => ({ templates: [] as ChecklistTemplate[] })),
+      ]);
       setWorkflow(res.workflow);
       setStages(res.stages || []);
       setAttempts(res.attempts || []);
+      const fetchedTemplates = tplRes.templates || [];
+      setTemplates(fetchedTemplates);
+      if (fetchedTemplates.length > 0 && !newStageTemplateId) {
+        setNewStageTemplateId(fetchedTemplates[0].id);
+      }
     } catch (err: any) {
       setError(err?.message || 'Gagal memuat tahapan workflow.');
     } finally {
@@ -110,6 +137,56 @@ export const NodeWorkflowModal: React.FC<NodeWorkflowModalProps> = ({
     }
   };
 
+  const handleAddStage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStageName.trim()) return;
+    if (!newStageTemplateId) {
+      alert('Pilih Master Template untuk tahapan ini.');
+      return;
+    }
+    try {
+      setAddingStage(true);
+      await apiAddWbsStage(project.id, node.id, {
+        name: newStageName.trim(),
+        stageType: newStageType,
+        templateId: newStageTemplateId,
+      } as Parameters<typeof apiAddWbsStage>[2] & { templateId: string });
+      setNewStageName('');
+      setNewStageType('work');
+      setSuccessMsg('Tahapan baru berhasil ditambahkan dan ditautkan ke Master Template.');
+      await loadWorkflowData();
+      onWorkflowUpdated();
+    } catch (err: any) {
+      alert(err?.message || 'Gagal menambah tahapan.');
+    } finally {
+      setAddingStage(false);
+    }
+  };
+
+  const handleUpdateStage = async (stageId: string) => {
+    if (!editingStageName.trim()) return;
+    if (!editingStageTemplateId) {
+      alert('Pilih Master Template untuk tahapan ini.');
+      return;
+    }
+    try {
+      setActionLoading(true);
+      await apiUpdateWbsStage(project.id, stageId, {
+        name: editingStageName.trim(),
+        stageType: editingStageType,
+        templateId: editingStageTemplateId,
+      } as Parameters<typeof apiUpdateWbsStage>[2] & { templateId: string });
+      setEditingStageId(null);
+      setSuccessMsg('Tahapan berhasil diperbarui.');
+      await loadWorkflowData();
+      onWorkflowUpdated();
+    } catch (err: any) {
+      alert(err?.message || 'Gagal mengubah tahapan.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleOpenSubmit = (stage: WorkStage) => {
     const check = canProceedToStage(stages, stage.id);
     if (!check.allowed) {
@@ -120,9 +197,7 @@ export const NodeWorkflowModal: React.FC<NodeWorkflowModalProps> = ({
     setSubmittingStage(stage);
     setCapturedDigitalSig(null);
     setCapturedWetScanUrl(null);
-    setCheckpoint1(true);
-    setCheckpoint2(true);
-    setCheckpoint3(true);
+    setChecklistAnswers(buildInitialChecklistAnswers(stage.checklistSchema));
     setSubmissionNotes('');
   };
 
@@ -150,6 +225,17 @@ export const NodeWorkflowModal: React.FC<NodeWorkflowModalProps> = ({
     e.preventDefault();
     if (!submittingStage) return;
 
+    const validation = validateChecklistAnswers(
+      submittingStage.checklistSchema,
+      checklistAnswers
+    );
+    if (!validation.valid) {
+      alert(
+        `Harap lengkapi item checklist wajib:\n- ${validation.missingLabels.join('\n- ')}`
+      );
+      return;
+    }
+
     if (!capturedDigitalSig && !capturedWetScanUrl) {
       alert('Pilih salah satu metode tanda tangan: Tanda Tangan Digital Kanvas ATAU Unggah Scan Lembar Fisik.');
       return;
@@ -159,10 +245,8 @@ export const NodeWorkflowModal: React.FC<NodeWorkflowModalProps> = ({
       setActionLoading(true);
       const payload = {
         answers: {
-          specCompliance: checkpoint1 ? 'PASS' : 'FAIL',
-          qualityTolerance: checkpoint2 ? 'PASS' : 'FAIL',
-          safetyConditions: checkpoint3 ? 'PASS' : 'FAIL',
-          notes: submissionNotes,
+          ...checklistAnswers,
+          ...(submissionNotes.trim() ? { notes: submissionNotes.trim() } : {}),
         },
         signatureCanvasUrl: capturedDigitalSig,
         wetSignatureDocumentUrl: capturedWetScanUrl,
@@ -326,11 +410,57 @@ export const NodeWorkflowModal: React.FC<NodeWorkflowModalProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
+              {!isViewer && (
+                <form
+                  onSubmit={handleAddStage}
+                  className="p-3 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                >
+                  <input
+                    type="text"
+                    value={newStageName}
+                    onChange={(e) => setNewStageName(e.target.value)}
+                    placeholder="Tambah tahapan baru..."
+                    className="sm:col-span-4 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs focus:outline-none focus:border-slate-800"
+                  />
+                  <select
+                    value={newStageType}
+                    onChange={(e) => setNewStageType(e.target.value as any)}
+                    className="sm:col-span-2 px-2 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                  >
+                    <option value="work">Tahap Kerja</option>
+                    <option value="hold">Hold Point</option>
+                    <option value="review">Review</option>
+                  </select>
+                  <select
+                    value={newStageTemplateId}
+                    onChange={(e) => setNewStageTemplateId(e.target.value)}
+                    required
+                    className="sm:col-span-4 px-2 py-1.5 rounded-md border border-slate-300 bg-white text-xs"
+                  >
+                    <option value="">-- Pilih Master Template --</option>
+                    {templates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.title}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="submit"
+                    disabled={addingStage || !newStageName.trim() || !newStageTemplateId}
+                    className="sm:col-span-2 px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {addingStage ? '...' : '+ Tambah'}
+                  </button>
+                </form>
+              )}
+
               <h4 className="font-semibold text-slate-700 text-xs">
                 Urutan tahapan inspeksi (sequential pipeline):
               </h4>
 
               {stages.map((stage) => {
+                const stageTemplateId = (stage as WorkStage & { templateId?: string | null }).templateId || '';
+                const linkedTemplate = templates.find((t) => t.id === stageTemplateId);
                 const stageAttempts = attempts.filter((a) => a.stageId === stage.id);
                 const latestAttempt = stageAttempts[0];
                 const progression = canProceedToStage(stages, stage.id);
@@ -368,9 +498,73 @@ export const NodeWorkflowModal: React.FC<NodeWorkflowModalProps> = ({
                         </div>
                         <div>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-bold text-slate-900 text-xs">
-                              {stage.name}
-                            </span>
+                            {editingStageId === stage.id ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={editingStageName}
+                                  onChange={(e) => setEditingStageName(e.target.value)}
+                                  className="px-2 py-0.5 rounded border border-slate-300 text-xs bg-white font-semibold"
+                                />
+                                <select
+                                  value={editingStageType}
+                                  onChange={(e) => setEditingStageType(e.target.value as any)}
+                                  className="px-1.5 py-0.5 rounded border border-slate-300 text-xs bg-white"
+                                >
+                                  <option value="work">Tahap Kerja</option>
+                                  <option value="hold">Hold Point</option>
+                                  <option value="review">Review</option>
+                                </select>
+                                <select
+                                  value={editingStageTemplateId}
+                                  onChange={(e) => setEditingStageTemplateId(e.target.value)}
+                                  className="px-1.5 py-0.5 rounded border border-slate-300 text-xs bg-white max-w-[180px]"
+                                >
+                                  <option value="">-- Master Template --</option>
+                                  {templates.map((tpl) => (
+                                    <option key={tpl.id} value={tpl.id}>
+                                      {tpl.title}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={actionLoading || !editingStageTemplateId}
+                                  onClick={() => void handleUpdateStage(stage.id)}
+                                  className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                >
+                                  Simpan
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingStageId(null)}
+                                  className="px-2 py-0.5 rounded border border-slate-300 text-slate-600 text-[10px] cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <span className="font-bold text-slate-900 text-xs">
+                                  {stage.name}
+                                </span>
+                                {!isViewer && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingStageId(stage.id);
+                                      setEditingStageName(stage.name);
+                                      setEditingStageType(stage.stageType);
+                                      setEditingStageTemplateId(stageTemplateId || templates[0]?.id || '');
+                                    }}
+                                    className="p-0.5 text-slate-400 hover:text-slate-700"
+                                    title="Edit tahapan & Master Template"
+                                  >
+                                    <Edit2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </>
+                            )}
 
                             {/* Stage Type Badge */}
                             {stage.stageType === 'hold' ? (
@@ -405,10 +599,18 @@ export const NodeWorkflowModal: React.FC<NodeWorkflowModalProps> = ({
                             </span>
                           </div>
 
-                          <div className="flex items-center space-x-3 text-[11px] text-slate-500 mt-1">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 mt-1">
                             <span>Pelaksana: <b>{stage.assignedRole}</b></span>
                             <span>•</span>
                             <span>Otorisasi: <b>{stage.approvalRole || 'QA/QC Lead'}</b></span>
+                            {linkedTemplate && (
+                              <>
+                                <span>•</span>
+                                <span className="text-indigo-700 font-medium">
+                                  Template: {linkedTemplate.title}
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -576,45 +778,18 @@ export const NodeWorkflowModal: React.FC<NodeWorkflowModalProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSubmitAttempt} className="p-6 space-y-4 text-xs">
-              {/* Checkpoints */}
-              <div className="space-y-2.5">
+            <form onSubmit={handleSubmitAttempt} className="p-6 space-y-4 text-xs max-h-[75vh] overflow-y-auto">
+              {/* Dynamic Checklist */}
+              <div className="space-y-2">
                 <label className="font-medium text-slate-700 text-xs block">
-                  Kriteria verifikasi lapangan:
+                  Checklist verifikasi lapangan:
                 </label>
-                <label className="flex items-center space-x-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={checkpoint1}
-                    onChange={(e) => setCheckpoint1(e.target.checked)}
-                    className="rounded text-slate-900 focus:ring-slate-800 w-4 h-4"
-                  />
-                  <span className="text-slate-800">
-                    Kesesuaian gambar & spesifikasi aktif ({node.documentReferenceNo || 'Terkini'})
-                  </span>
-                </label>
-                <label className="flex items-center space-x-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={checkpoint2}
-                    onChange={(e) => setCheckpoint2(e.target.checked)}
-                    className="rounded text-slate-900 focus:ring-slate-800 w-4 h-4"
-                  />
-                  <span className="text-slate-800">
-                    Mutu material dan dimensi toleransi fisik memenuhi syarat
-                  </span>
-                </label>
-                <label className="flex items-center space-x-2 p-2 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={checkpoint3}
-                    onChange={(e) => setCheckpoint3(e.target.checked)}
-                    className="rounded text-slate-900 focus:ring-slate-800 w-4 h-4"
-                  />
-                  <span className="text-slate-800">
-                    Penerapan K3 (APD lengkap, zonasi aman) terpenuhi
-                  </span>
-                </label>
+                <StageChecklistForm
+                  sections={submittingStage.checklistSchema}
+                  answers={checklistAnswers}
+                  onChange={setChecklistAnswers}
+                  signerName={currentUser.name}
+                />
               </div>
 
               {/* Notes */}

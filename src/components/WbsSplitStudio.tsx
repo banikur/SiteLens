@@ -34,7 +34,7 @@ import {
   CornerUpLeft,
   CornerDownRight,
 } from 'lucide-react';
-import type { WorkNode, WorkWorkflow, WorkStage, InspectionAttempt, Project, User } from '../types';
+import type { WorkNode, WorkWorkflow, WorkStage, InspectionAttempt, Project, User, ChecklistTemplate } from '../types';
 import {
   apiGetNodeWorkflow,
   apiInitDefaultWorkflow,
@@ -61,6 +61,11 @@ import {
 import { canProceedToStage, validateFourEyesDetails } from '../utils/workflow';
 import { SignatureCanvasModal } from './SignatureCanvasModal';
 import { PhysicalSheetModal } from './PhysicalSheetModal';
+import {
+  StageChecklistForm,
+  buildInitialChecklistAnswers,
+  validateChecklistAnswers,
+} from './StageChecklistForm';
 import { usePermission, PERMISSIONS } from '../hooks/usePermission';
 
 interface WbsSplitStudioProps {
@@ -141,9 +146,7 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
   const [reviewingStage, setReviewingStage] = useState<WorkStage | null>(null);
   const [reviewDecision, setReviewDecision] = useState<'approved' | 'rejected'>('approved');
   const [reviewNotes, setReviewNotes] = useState('');
-  const [checkpoint1, setCheckpoint1] = useState(true);
-  const [checkpoint2, setCheckpoint2] = useState(true);
-  const [checkpoint3, setCheckpoint3] = useState(true);
+  const [checklistAnswers, setChecklistAnswers] = useState<Record<string, any>>({});
   const [submissionNotes, setSubmissionNotes] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -182,12 +185,15 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
   const [claimModalDate, setClaimModalDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [claimModalNotes, setClaimModalNotes] = useState('');
   const [togglingStrict, setTogglingStrict] = useState(false);
+  const [templates, setTemplates] = useState<ChecklistTemplate[]>([]);
   const [newStageName, setNewStageName] = useState('');
   const [newStageType, setNewStageType] = useState<'work' | 'hold' | 'review'>('work');
+  const [newStageTemplateId, setNewStageTemplateId] = useState('');
   const [addingStage, setAddingStage] = useState(false);
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
   const [editingStageName, setEditingStageName] = useState('');
   const [editingStageType, setEditingStageType] = useState<'work' | 'hold' | 'review'>('work');
+  const [editingStageTemplateId, setEditingStageTemplateId] = useState('');
 
   // Drag and drop reparenting & reordering states
   const [draggedNodeId, setDraggedNodeId] = useState<string | null>(null);
@@ -473,12 +479,17 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
   const handleAddCustomStage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedNode || !newStageName.trim()) return;
+    if (!newStageTemplateId) {
+      alert('Pilih Master Template untuk tahapan ini.');
+      return;
+    }
     try {
       setAddingStage(true);
       await apiAddWbsStage(project.id, selectedNode.id, {
         name: newStageName.trim(),
         stageType: newStageType,
-      });
+        templateId: newStageTemplateId,
+      } as Parameters<typeof apiAddWbsStage>[2] & { templateId: string });
       setNewStageName('');
       setNewStageType('work');
       const res = await apiGetNodeWorkflow(project.id, selectedNode.id);
@@ -495,12 +506,17 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
 
   const handleUpdateStage = async (stageId: string) => {
     if (!selectedNode || !editingStageName.trim()) return;
+    if (!editingStageTemplateId) {
+      alert('Pilih Master Template untuk tahapan ini.');
+      return;
+    }
     try {
       setActionLoading(true);
       await apiUpdateWbsStage(project.id, stageId, {
         name: editingStageName.trim(),
         stageType: editingStageType,
-      });
+        templateId: editingStageTemplateId,
+      } as Parameters<typeof apiUpdateWbsStage>[2] & { templateId: string });
       setEditingStageId(null);
       const res = await apiGetNodeWorkflow(project.id, selectedNode.id);
       setWorkflow(res.workflow);
@@ -606,6 +622,26 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
     }
   }, [selectedNode?.id]);
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/templates', { credentials: 'include' })
+      .then((r) => (r.ok ? (r.json() as Promise<{ templates?: ChecklistTemplate[] }>) : { templates: [] }))
+      .then((res) => {
+        if (!active) return;
+        const list = res.templates || [];
+        setTemplates(list);
+        if (list.length > 0) {
+          setNewStageTemplateId((prev) => prev || list[0].id);
+        }
+      })
+      .catch(() => {
+        // Ignore template fetch error; selector will stay empty
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadWorkflow = async (nodeId: string) => {
     try {
       setWorkflowLoading(true);
@@ -678,15 +714,24 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
     setReviewingStage(null);
     setCapturedDigitalSig(null);
     setCapturedWetScanUrl(null);
-    setCheckpoint1(true);
-    setCheckpoint2(true);
-    setCheckpoint3(true);
+    setChecklistAnswers(buildInitialChecklistAnswers(stage.checklistSchema));
     setSubmissionNotes('');
   };
 
   const handleSubmitAttempt = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!submittingStage || !selectedNode) return;
+
+    const validation = validateChecklistAnswers(
+      submittingStage.checklistSchema,
+      checklistAnswers
+    );
+    if (!validation.valid) {
+      alert(
+        `Harap lengkapi item checklist wajib:\n- ${validation.missingLabels.join('\n- ')}`
+      );
+      return;
+    }
 
     if (!capturedDigitalSig && !capturedWetScanUrl) {
       alert('Pilih salah satu metode tanda tangan: Tanda Tangan Digital Kanvas ATAU Scan Lembar Fisik.');
@@ -697,10 +742,8 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
       setActionLoading(true);
       const payload = {
         answers: {
-          specCompliance: checkpoint1 ? 'PASS' : 'FAIL',
-          qualityTolerance: checkpoint2 ? 'PASS' : 'FAIL',
-          safetyConditions: checkpoint3 ? 'PASS' : 'FAIL',
-          notes: submissionNotes,
+          ...checklistAnswers,
+          ...(submissionNotes.trim() ? { notes: submissionNotes.trim() } : {}),
         },
         signatureCanvasUrl: capturedDigitalSig,
         wetSignatureDocumentUrl: capturedWetScanUrl,
@@ -1610,28 +1653,41 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
                         </p>
                       </div>
                       {isEditor && (
-                        <div className="max-w-md mx-auto space-y-2.5 text-left">
-                          <form onSubmit={handleAddCustomStage} className="flex flex-wrap sm:flex-nowrap gap-1.5">
+                        <div className="max-w-lg mx-auto space-y-2.5 text-left">
+                          <form onSubmit={handleAddCustomStage} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
                             <input
                               type="text"
                               value={newStageName}
                               onChange={(e) => setNewStageName(e.target.value)}
-                              placeholder="Nama tahapan, mis. Persiapan Lahan / Review Dokumen..."
-                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:border-slate-800"
+                              placeholder="Nama tahapan, mis. Persiapan Lahan..."
+                              className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:border-slate-800"
                             />
                             <select
                               value={newStageType}
                               onChange={(e) => setNewStageType(e.target.value as any)}
-                              className="px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                              className="sm:col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
                             >
                               <option value="work">Tahap Kerja</option>
                               <option value="hold">Hold Point</option>
                               <option value="review">Review</option>
                             </select>
+                            <select
+                              value={newStageTemplateId}
+                              onChange={(e) => setNewStageTemplateId(e.target.value)}
+                              required
+                              className="sm:col-span-3 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                            >
+                              <option value="">-- Master Template --</option>
+                              {templates.map((tpl) => (
+                                <option key={tpl.id} value={tpl.id}>
+                                  {tpl.title}
+                                </option>
+                              ))}
+                            </select>
                             <button
                               type="submit"
-                              disabled={addingStage || !newStageName.trim()}
-                              className="px-3 py-1.5 rounded-lg bg-[#d4f038] hover:bg-[#c4e820] text-[#0b0e14] font-bold text-xs cursor-pointer disabled:opacity-50 shrink-0"
+                              disabled={addingStage || !newStageName.trim() || !newStageTemplateId}
+                              className="sm:col-span-2 px-3 py-1.5 rounded-lg bg-[#d4f038] hover:bg-[#c4e820] text-[#0b0e14] font-bold text-xs cursor-pointer disabled:opacity-50 shrink-0"
                             >
                               {addingStage ? '...' : '+ Tambah'}
                             </button>
@@ -1655,34 +1711,49 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
                       {isEditor && (
                         <form
                           onSubmit={handleAddCustomStage}
-                          className="p-2 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-1.5 items-center"
+                          className="p-2 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-1.5 items-center"
                         >
                           <input
                             type="text"
                             value={newStageName}
                             onChange={(e) => setNewStageName(e.target.value)}
                             placeholder="Tambah tahapan baru..."
-                            className="flex-1 min-w-0 px-2.5 py-1 rounded-md border border-slate-300 bg-white text-xs focus:outline-none focus:border-slate-800"
+                            className="sm:col-span-4 px-2.5 py-1 rounded-md border border-slate-300 bg-white text-xs focus:outline-none focus:border-slate-800"
                           />
                           <select
                             value={newStageType}
                             onChange={(e) => setNewStageType(e.target.value as any)}
-                            className="px-2 py-1 rounded-md border border-slate-300 bg-white text-xs"
+                            className="sm:col-span-2 px-2 py-1 rounded-md border border-slate-300 bg-white text-xs"
                           >
                             <option value="work">Tahap Kerja</option>
                             <option value="hold">Hold Point</option>
                             <option value="review">Review</option>
                           </select>
+                          <select
+                            value={newStageTemplateId}
+                            onChange={(e) => setNewStageTemplateId(e.target.value)}
+                            required
+                            className="sm:col-span-4 px-2 py-1 rounded-md border border-slate-300 bg-white text-xs"
+                          >
+                            <option value="">-- Master Template --</option>
+                            {templates.map((tpl) => (
+                              <option key={tpl.id} value={tpl.id}>
+                                {tpl.title}
+                              </option>
+                            ))}
+                          </select>
                           <button
                             type="submit"
-                            disabled={addingStage || !newStageName.trim()}
-                            className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50 shrink-0"
+                            disabled={addingStage || !newStageName.trim() || !newStageTemplateId}
+                            className="sm:col-span-2 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50 shrink-0"
                           >
-                            {addingStage ? '...' : '+ Tambah Tahapan'}
+                            {addingStage ? '...' : '+ Tambah'}
                           </button>
                         </form>
                       )}
                       {stages.map((stage, idx) => {
+                        const stageTemplateId = (stage as WorkStage & { templateId?: string | null }).templateId || '';
+                        const linkedTemplate = templates.find((t) => t.id === stageTemplateId);
                         const check = canProceedToStage(stages, stage.id);
                         const stageAttempts = attempts.filter((a) => a.stageId === stage.id);
                         const isUnderSubmit = submittingStage?.id === stage.id;
@@ -1728,11 +1799,23 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
                                         <option value="hold">Hold Point</option>
                                         <option value="review">Review</option>
                                       </select>
+                                      <select
+                                        value={editingStageTemplateId}
+                                        onChange={(e) => setEditingStageTemplateId(e.target.value)}
+                                        className="px-1.5 py-0.5 rounded border border-slate-300 text-xs bg-white max-w-[180px]"
+                                      >
+                                        <option value="">-- Master Template --</option>
+                                        {templates.map((tpl) => (
+                                          <option key={tpl.id} value={tpl.id}>
+                                            {tpl.title}
+                                          </option>
+                                        ))}
+                                      </select>
                                       <button
                                         type="button"
-                                        disabled={actionLoading}
+                                        disabled={actionLoading || !editingStageTemplateId}
                                         onClick={() => void handleUpdateStage(stage.id)}
-                                        className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold cursor-pointer"
+                                        className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
                                       >
                                         Simpan
                                       </button>
@@ -1775,6 +1858,7 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
                                   Pengaju: <strong className="text-slate-700">{stage.assignedRole}</strong>
                                   {stage.approvalRole ? ` · Penyetuju: ${stage.approvalRole}` : ''}
                                   {stage.requiresWetSignature ? ' · (Wajib Fisik)' : ''}
+                                  {linkedTemplate ? ` · Template: ${linkedTemplate.title}` : ''}
                                 </p>
                               </div>
 
@@ -1788,6 +1872,7 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
                                         setEditingStageId(stage.id);
                                         setEditingStageName(stage.name);
                                         setEditingStageType(stage.stageType as any);
+                                        setEditingStageTemplateId(stageTemplateId || templates[0]?.id || '');
                                       }}
                                       className="p-1 rounded border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                                       title="Edit nama atau tipe tahapan ini"
@@ -1877,35 +1962,13 @@ export const WbsSplitStudio: React.FC<WbsSplitStudioProps> = ({
                                   </button>
                                 </div>
 
-                                <div className="space-y-2 text-xs">
-                                  <label className="flex items-center space-x-2 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={checkpoint1}
-                                      onChange={(e) => setCheckpoint1(e.target.checked)}
-                                      className="rounded text-emerald-600 focus:ring-0"
-                                    />
-                                    <span className="text-slate-700">1. Kepatuhan Spesifikasi Teknis & Gambar Kerja</span>
-                                  </label>
-                                  <label className="flex items-center space-x-2 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={checkpoint2}
-                                      onChange={(e) => setCheckpoint2(e.target.checked)}
-                                      className="rounded text-emerald-600 focus:ring-0"
-                                    />
-                                    <span className="text-slate-700">2. Toleransi Dimensi, Elevasi & Leveling Lapangan</span>
-                                  </label>
-                                  <label className="flex items-center space-x-2 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={checkpoint3}
-                                      onChange={(e) => setCheckpoint3(e.target.checked)}
-                                      className="rounded text-emerald-600 focus:ring-0"
-                                    />
-                                    <span className="text-slate-700">3. Kondisi K3, Kebersihan Area & Perlindungan Permukaan</span>
-                                  </label>
-                                </div>
+                                <StageChecklistForm
+                                  sections={stage.checklistSchema}
+                                  answers={checklistAnswers}
+                                  onChange={setChecklistAnswers}
+                                  signerName={currentUser.name}
+                                  compact
+                                />
 
                                 {/* Dual-Track Signature Selection */}
                                 <div className="p-2.5 rounded bg-slate-50 border border-slate-200 space-y-2">
