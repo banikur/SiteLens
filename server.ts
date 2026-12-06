@@ -129,14 +129,6 @@ async function startServer() {
   app.use(express.json({ limit: '5mb' }));
   app.use(cookieParser());
   app.use(attachSessionUser);
-  app.use('/api/auth', authRouter);
-  app.use('/api/uploads', uploadsRouter);
-  app.use('/api/notifications', notificationsRouter);
-  app.use('/api/tenant', tenantRouter);
-  app.use('/api', projectControlRouter);
-  app.use('/api', schedulesRouter);
-  app.use('/api', apiRouter);
-
   app.get('/api/health', async (_req, res) => {
     const dbStatus = await checkDbHealth();
     const aiConfigured = Boolean(getAiClient());
@@ -151,6 +143,14 @@ async function startServer() {
   app.get('/api/ai/status', (_req, res) => {
     res.json({ enabled: Boolean(getAiClient()) });
   });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/uploads', uploadsRouter);
+  app.use('/api/notifications', notificationsRouter);
+  app.use('/api/tenant', tenantRouter);
+  app.use('/api', projectControlRouter);
+  app.use('/api', schedulesRouter);
+  app.use('/api', apiRouter);
 
   // AI Checklist Template Generator Endpoint
   app.post('/api/templates/generate', requireAuth, requirePermission(PERMISSIONS.TEMPLATE_MANAGE), async (req, res) => {

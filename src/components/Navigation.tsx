@@ -89,11 +89,18 @@ export const Navigation: React.FC<NavigationProps> = ({
   const isFocusMode = (activeUser as any)?.focusMode === 'setup-flow';
   const enableCompliance = import.meta.env.VITE_ENABLE_COMPLIANCE === 'true';
 
+  const canAccessTeam =
+    can(PERMISSIONS.ADMIN_USERS) || can(PERMISSIONS.PROJECT_MANAGE_MEMBERS);
+  const canAccessSettings =
+    can(PERMISSIONS.ADMIN_SETTINGS) ||
+    can(PERMISSIONS.ADMIN_ROLES) ||
+    can(PERMISSIONS.ADMIN_AUDIT);
+
   const allowedTabs: ActiveTab[] = [
     'projects',
-    'team',
+    ...(canAccessTeam ? (['team'] as ActiveTab[]) : []),
     'templates',
-    'settings',
+    ...(canAccessSettings ? (['settings'] as ActiveTab[]) : []),
     'builder',
     'dashboard',
     'inspections',
@@ -102,10 +109,10 @@ export const Navigation: React.FC<NavigationProps> = ({
   ];
 
   React.useEffect(() => {
-    if (!allowedTabs.includes(currentTab)) {
+    if (!isLoadingPerms && !allowedTabs.includes(currentTab)) {
       onSelectTab('projects');
     }
-  }, [currentTab, onSelectTab, enableCompliance]);
+  }, [currentTab, onSelectTab, enableCompliance, isLoadingPerms, canAccessTeam, canAccessSettings]);
 
   type NavItem = {
     id: ActiveTab;
@@ -122,22 +129,30 @@ export const Navigation: React.FC<NavigationProps> = ({
       label: lang === 'id' ? 'Master Project' : 'Master Projects',
       icon: Building2,
     },
-    {
-      id: 'team' as ActiveTab,
-      label: lang === 'id' ? 'Tim & Peran' : 'Team & Roles',
-      icon: Users,
-    },
+    ...(canAccessTeam
+      ? [
+          {
+            id: 'team' as ActiveTab,
+            label: lang === 'id' ? 'Tim & Peran' : 'Team & Roles',
+            icon: Users,
+          },
+        ]
+      : []),
     {
       id: 'templates' as ActiveTab,
       label: lang === 'id' ? 'Master Templates' : 'Master Templates',
       icon: ClipboardList,
       count: totalTemplatesCount,
     },
-    {
-      id: 'settings' as ActiveTab,
-      label: lang === 'id' ? 'Pengaturan Perusahaan' : 'Company Settings',
-      icon: Settings,
-    },
+    ...(canAccessSettings
+      ? [
+          {
+            id: 'settings' as ActiveTab,
+            label: lang === 'id' ? 'Pengaturan Perusahaan' : 'Company Settings',
+            icon: Settings,
+          },
+        ]
+      : []),
     ...(enableCompliance
       ? [
           {

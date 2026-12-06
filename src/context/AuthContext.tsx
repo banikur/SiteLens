@@ -37,7 +37,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
   initialUser = null,
   initialProjectId = null,
 }) => {
-  const [user, setUser] = useState<AuthenticatedUser | null>(initialUser);
+  const [user, setUserState] = useState<AuthenticatedUser | null>(initialUser);
+  const setUser = useCallback((nextUser: AuthenticatedUser | null) => {
+    setUserState(nextUser);
+    if (!nextUser) {
+      setGlobalPermissions([]);
+      setActiveProjectPermissions([]);
+      setActiveProjectId(null);
+      setIsLoadingPermissions(false);
+    } else if (Array.isArray(nextUser.globalPermissions)) {
+      setGlobalPermissions(nextUser.globalPermissions);
+    }
+  }, []);
   const [globalPermissions, setGlobalPermissions] = useState<string[]>(
     initialUser?.globalPermissions || []
   );

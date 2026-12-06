@@ -94,7 +94,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       setActiveUser(user.id);
       onAuthenticated(user);
     } catch (err: any) {
-      if (uname) {
+      const isNetworkFailure =
+        !navigator.onLine ||
+        err?.name === 'TypeError' ||
+        /failed to fetch|networkerror/i.test(String(err?.message || ''));
+      if (isNetworkFailure && uname) {
         const match = MOCK_USERS.find(
           (u) =>
             u.id.toLowerCase() === uname.toLowerCase() ||

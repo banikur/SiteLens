@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useContext, Suspense, lazy } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ChecklistTemplate,
@@ -127,7 +127,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { DemoTourModal } from './components/DemoTourModal';
 import { SecuritySettingsModal } from './components/SecuritySettingsModal';
 import { GlobalSearch } from './components/GlobalSearch';
-import { AuthProvider } from './context/AuthContext';
+import { AuthContext, AuthProvider } from './context/AuthContext';
 import {
   AuthenticatedUser,
   fetchCurrentUser,
@@ -159,6 +159,7 @@ import {
 
 function SiteLensWorkspace() {
   const { lang, t } = useLanguage();
+  const authCtx = useContext(AuthContext);
   const { can, isLoading: isLoadingPerms } = usePermission();
   const location = useLocation();
   const navigate = useNavigate();
@@ -166,6 +167,11 @@ function SiteLensWorkspace() {
   const { projectId: routeProjectId, tab: routeProjectTab } = resolveProjectWorkspaceRoute(
     location.pathname
   );
+  const [selectedWorkspaceProject, setSelectedWorkspaceProject] = useState<Project | null>(null);
+
+  useEffect(() => {
+    authCtx?.setActiveProjectId(routeProjectId);
+  }, [routeProjectId, authCtx]);
   const setCurrentTab = useCallback(
     (tab: ActiveTab) => {
       const target = TAB_TO_PATH[tab] || '/projects';
@@ -596,7 +602,8 @@ function SiteLensWorkspace() {
   ).length;
 
   const activeWorkspaceProject = routeProjectId
-    ? projects.find((p) => p.id === routeProjectId) || null
+    ? projects.find((p) => p.id === routeProjectId) ||
+      (selectedWorkspaceProject?.id === routeProjectId ? selectedWorkspaceProject : null)
     : null;
 
   const [workspaceNodes, setWorkspaceNodes] = useState<WorkNode[]>([]);
@@ -643,6 +650,8 @@ function SiteLensWorkspace() {
         onAuthenticated={(user) => {
           setAuthUser(user);
           setCurrentUser(user);
+          authCtx?.setUser(user);
+          void authCtx?.refreshPermissions();
           // Demo tour modal disabled temporarily for palette redesign
         }}
         onStartGuidedTour={() => {
@@ -683,6 +692,9 @@ function SiteLensWorkspace() {
             await logoutSession();
           } catch { }
           setAuthUser(null);
+          setSelectedWorkspaceProject(null);
+          authCtx?.setUser(null);
+          navigate('/projects', { replace: true });
         }}
         isOnline={isOnline}
         pendingSyncCount={pendingSyncCount}
@@ -1059,6 +1071,7 @@ function SiteLensWorkspace() {
               initialStudioSite={initialStudioSite}
               onClearInitialStudioSite={() => setInitialStudioSite(null)}
               onOpenProjectWorkspace={(site, tab = 'dashboard') => {
+                setSelectedWorkspaceProject(site);
                 navigate(`/projects/${encodeURIComponent(site.id)}/${tab}`);
               }}
             />

@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import crypto from 'crypto';
-import { eq } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 import { getDb, closeDb } from './index.ts';
 import {
   users,
@@ -246,9 +246,15 @@ export async function runDemoSeed() {
     },
   ];
 
+  const resolvedUserIdByKey = new Map<string, string>();
+
   for (const u of DEMO_USERS) {
-    const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.id, u.id as any));
+    const [existing] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(or(eq(users.id, u.id as any), eq(users.username, u.username), eq(users.email, u.email)));
     if (existing) {
+      resolvedUserIdByKey.set(u.username, existing.id);
       await db
         .update(users)
         .set({
@@ -260,8 +266,9 @@ export async function runDemoSeed() {
           passwordHash,
           isActive: true,
         })
-        .where(eq(users.id, u.id as any));
+        .where(eq(users.id, existing.id as any));
     } else {
+      resolvedUserIdByKey.set(u.username, u.id);
       await db.insert(users).values({
         id: u.id,
         username: u.username,
@@ -429,6 +436,36 @@ export async function runDemoSeed() {
       id: toUuid('assign-budi-site-b'),
       userId: toUuid('demo-user-budi'),
       roleId: 'client_viewer',
+      scopeType: 'project' as const,
+      projectId: SITE_B_ID,
+    },
+    // QA/QC Lead (qa_reza) on Site A & Site B
+    {
+      id: toUuid('assign-qa-reza-site-a'),
+      userId: resolvedUserIdByKey.get('qa_reza') || toUuid('demo-user-qa-1'),
+      roleId: 'qaqc_lead',
+      scopeType: 'project' as const,
+      projectId: SITE_A_ID,
+    },
+    {
+      id: toUuid('assign-qa-reza-site-b'),
+      userId: resolvedUserIdByKey.get('qa_reza') || toUuid('demo-user-qa-1'),
+      roleId: 'qaqc_lead',
+      scopeType: 'project' as const,
+      projectId: SITE_B_ID,
+    },
+    // Field Inspector (insp_andi) on Site A & Site B
+    {
+      id: toUuid('assign-insp-andi-site-a'),
+      userId: resolvedUserIdByKey.get('insp_andi') || toUuid('demo-user-insp-1'),
+      roleId: 'field_inspector',
+      scopeType: 'project' as const,
+      projectId: SITE_A_ID,
+    },
+    {
+      id: toUuid('assign-insp-andi-site-b'),
+      userId: resolvedUserIdByKey.get('insp_andi') || toUuid('demo-user-insp-1'),
+      roleId: 'field_inspector',
       scopeType: 'project' as const,
       projectId: SITE_B_ID,
     },

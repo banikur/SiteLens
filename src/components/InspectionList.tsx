@@ -156,11 +156,16 @@ export const InspectionList: React.FC<InspectionListProps> = ({
     return Array.from(map.values());
   }, [filteredItems]);
 
-  const totalRfiPending = items.filter(
+  const projectScopedItems = useMemo(() => {
+    if (effectiveProjectFilter === 'all') return items;
+    return items.filter((item) => item.projectId === effectiveProjectFilter);
+  }, [items, effectiveProjectFilter]);
+
+  const totalRfiPending = projectScopedItems.filter(
     (i) => i.stageStatus === 'requested' || i.stageStatus === 'submitted'
   ).length;
-  const totalApproved = items.filter((i) => i.stageStatus === 'approved').length;
-  const totalRejected = items.filter((i) => i.stageStatus === 'rejected').length;
+  const totalApproved = projectScopedItems.filter((i) => i.stageStatus === 'approved').length;
+  const totalRejected = projectScopedItems.filter((i) => i.stageStatus === 'rejected').length;
 
   const toggleNode = (nodeId: string) => {
     setCollapsedNodes((prev) => {
